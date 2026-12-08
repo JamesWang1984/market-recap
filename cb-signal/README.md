@@ -2,6 +2,7 @@
 
 - 手机页面：https://jameswang1984.github.io/market-recap/cb-signal/
 - 运行：GitHub Actions（`.github/workflows/cb-signal.yml`），交易日北京时间 14:25 / 14:40 / 14:50 盘中选债并推送，15:20 收盘记录与结算。
+- 页面实时：打开页面即从腾讯行情拉最新价，交易时段每 15 秒刷新，并在浏览器中重算排名、条件与入选（候选范围为定时快照时成交额前 20）。推送仍以定时任务为准。
 - 手动触发：仓库 → Actions → cb-signal → Run workflow。
 
 ## 推送
