@@ -9,11 +9,15 @@
 .wrap{padding:0 12px 24px;margin-top:-12px}.sec{margin:14px 2px 8px;font-size:15px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
 .sec small{font-weight:normal;color:#8a8f99;font-size:12px}
 .box{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);overflow:hidden}
-.pk{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:12px 14px;margin-bottom:10px;border-left:4px solid #e53935;cursor:pointer}
+.pk{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:12px 14px;margin-bottom:10px;border-left:4px solid #e53935}
 .pk .t{display:flex;align-items:baseline;gap:6px}.pk .nm{font-size:17px;font-weight:600}.cd{color:#8a8f99;font-size:12px}
-.go{margin-left:auto;color:#2a5298;font-size:12px}.pk .p{margin:6px 0 8px;display:flex;align-items:baseline;gap:10px}
+.go{margin-left:auto;color:#2a5298;font-size:13px;cursor:pointer;padding:2px 0 2px 10px}.pk .p{margin:6px 0 8px;display:flex;align-items:baseline;gap:10px}
 .pk .px{font-size:22px;font-weight:600}.pk .am{margin-left:auto;color:#8a8f99;font-size:12px}
 .empty{background:#fff;border-radius:12px;padding:18px;text-align:center;color:#8a8f99}
+.kv{display:flex;gap:6px;margin:10px 0}.kv div{flex:1;background:#f7f8fa;border-radius:8px;padding:6px 8px;white-space:nowrap}.kv div:last-child{flex:2.4}
+.kv span{display:block;font-size:11px;color:#8a8f99}.kv b{font-size:13px;font-weight:600}.kv b span{display:inline;font-size:13px}
+.ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
+.del{color:#c0c4cc;cursor:pointer;font-size:16px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
 .chip.ok{background:#e8f0fe;color:#1a56c4}.up{color:#e53935}.dn{color:#1b9e3e}
 .row{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f1f3;cursor:pointer}.row:last-child{border-bottom:0}
@@ -33,7 +37,8 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 <div class="wrap">
 <div class="sec">今日入选 <small>收盘买入 · 次日开盘卖出</small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>点击看复盘图</small></div><div class="box" id="list"></div>
-<div class="sec">近期结算 <small>扣 6bp 成本</small></div><div class="box"><div class='empty'>暂无已结算记录</div></div>
+<div class="sec">我的结算 <small>勾选入选卡片记入 · 扣 6bp 成本</small></div><div class="box" id="mine"></div>
+<details><summary>策略全部入选的自动记录</summary><div class="in" style="padding:0"><div class='empty'>暂无</div></div></details>
 <div class="sec">说明</div>
 <details><summary>选债规则</summary><div class="in">
 1. <b>热</b>：当日成交额全市场前 10，且近 3 个交易日（含当日）至少 2 天在前 10<br>
@@ -45,8 +50,9 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 <b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
 <b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
 <b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
-蓝色标签 = 条件满足，灰色 = 不满足；红框卡片/红色名次 = 入选<br>
-复盘图：溢价率+均线 / 开盘涨跌（黑框=前一日转债强于正股，顶部数字=当日 gap）/ 转债与正股日K / 成交额与换手率</div></details>
+蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = 入选<br>
+<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率和平均涨幅<br>
+<b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 <b>页面实时</b>：打开页面即从腾讯行情拉取最新价，交易时段每 15 秒刷新，并在浏览器里重新计算排名、条件和入选（左上角绿点闪烁 = 实时）<br>
 <b>定时任务</b>：交易日 14:25 / 14:40 / 14:50 选债并推送，15:20 记录收盘、结算隔夜收益；GitHub 定时常延迟 5–30 分钟<br>
@@ -55,10 +61,17 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 <details><summary>风险提示</summary><div class="in">未过滤强赎公告，买入前请自行确认；高价高溢价转债波动大；回测不代表未来收益，仅供研究参考。</div></details>
 </div>
 <div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
-<div id="note">双指缩放 / 左右拖动；柱=当日开盘相对前一日收盘，黑框=前一日转债强于正股，顶部数字=当日 gap(%)；换手率按当前剩余规模/流通股本推算</div>
-<div id="cht"></div></div>
-<script>var D={"date":"2026-12-08","qtime":"16:15","mode":"close","top":10,"npick":3,"gen":"202612081702","rows":[{"code":"111012","name":"福新转债","bsym":"sh111012","ssym":"sh605488","cp":11.11,"price":643.509,"r_cb":0.025934,"r_stk":0.049893,"amount":4671010000,"premium":45.817,"young":false,"ph":[["2026-12-02",50.804,3],["2026-12-03",53.386,7],["2026-12-04",49.41,6],["2026-12-07",49.222,1],["2026-12-08",45.817,1]]},{"code":"118058","name":"微导转债","bsym":"sh118058","ssym":"sh688147","cp":33.29,"price":284.636,"r_cb":0.070599,"r_stk":0.020643,"amount":4322690000,"premium":38.876,"young":false,"ph":[["2026-12-02",25.104,2],["2026-12-03",33.611,2],["2026-12-04",28.611,3],["2026-12-07",32.396,2],["2026-12-08",38.876,2]]},{"code":"123273","name":"三江转债","bsym":"sz123273","ssym":"sz301059","cp":14.43,"price":404.573,"r_cb":-0.014203,"r_stk":0.035971,"amount":3876890000,"premium":479.166,"young":false,"ph":[["2026-12-02",535.264,5],["2026-12-03",474.122,5],["2026-12-04",461.723,8],["2026-12-07",508.643,4],["2026-12-08",479.166,3]]},{"code":"113643","name":"风语转债","bsym":"sh113643","ssym":"sh603466","cp":11.8,"price":152.485,"r_cb":0.067142,"r_stk":0.1,"amount":2337340000,"premium":12.81,"young":false,"ph":[["2026-12-02",6.975,13],["2026-12-03",12.764,36],["2026-12-04",15.915,27],["2026-12-07",16.284,34],["2026-12-08",12.81,4]]},{"code":"111024","name":"澳弘转债","bsym":"sh111024","ssym":"sh605058","cp":33.35,"price":178.401,"r_cb":0.024728,"r_stk":0.024482,"amount":2195610000,"premium":45.079,"young":false,"ph":[["2026-12-02",40.495,9],["2026-12-03",37.371,14],["2026-12-04",39.889,15],["2026-12-07",45.044,15],["2026-12-08",45.079,5]]},{"code":"123229","name":"艾录转债","bsym":"sz123229","ssym":"sz301062","cp":9.95,"price":132.05,"r_cb":0.066407,"r_stk":0.199659,"amount":2147230000,"premium":86.899,"young":false,"ph":[["2026-12-02",101.061,224],["2026-12-03",84.972,56],["2026-12-04",88.061,167],["2026-12-07",110.252,80],["2026-12-08",86.899,6]]},{"code":"123241","name":"欧通转债","bsym":"sz123241","ssym":"sz300870","cp":30.8,"price":391.333,"r_cb":0.016452,"r_stk":0.033285,"amount":1942120000,"premium":30.727,"young":false,"ph":[["2026-12-02",27.812,6],["2026-12-03",29.213,11],["2026-12-04",26.341,11],["2026-12-07",32.892,8],["2026-12-08",30.727,7]]},{"code":"113677","name":"华懋转债","bsym":"sh113677","ssym":"sh603306","cp":33.66,"price":172.304,"r_cb":0.043855,"r_stk":0.063024,"amount":1901390000,"premium":30.743,"young":false,"ph":[["2026-12-02",30.671,23],["2026-12-03",27.64,23],["2026-12-04",31.179,22],["2026-12-07",33.144,26],["2026-12-08",30.743,8]]},{"code":"123176","name":"精测转2","bsym":"sz123176","ssym":"sz300567","cp":64.51,"price":242.5,"r_cb":0.040902,"r_stk":0.005747,"amount":1854660000,"premium":31.459,"young":false,"ph":[["2026-12-02",21.367,8],["2026-12-03",25.276,10],["2026-12-04",24.477,9],["2026-12-07",27.02,9],["2026-12-08",31.459,9]]},{"code":"118064","name":"联瑞转债","bsym":"sh118064","ssym":"sh688300","cp":48.5,"price":253.532,"r_cb":0.061972,"r_stk":0.051528,"amount":1755430000,"premium":45.898,"young":false,"ph":[["2026-12-02",35.567,12],["2026-12-03",39.291,6],["2026-12-04",41.194,14],["2026-12-07",44.463,17],["2026-12-08",45.898,10]]},{"code":"123270","name":"盛德转债","bsym":"sz123270","ssym":"sz300881","cp":53.43,"price":276.0,"r_cb":0.043478,"r_stk":0.064072,"amount":1691710000,"premium":557.747,"young":false,"ph":[["2026-12-02",610.999,14],["2026-12-03",567.141,19],["2026-12-04",559.157,5],["2026-12-07",570.728,13],["2026-12-08",557.747,11]]},{"code":"118078","name":"航亚转债","bsym":"sh118078","ssym":"sh688510","cp":23.93,"price":140.253,"r_cb":0.048197,"r_stk":0.173283,"amount":1670400000,"premium":80.25,"young":false,"ph":[["2026-12-02",94.979,119],["2026-12-03",91.896,137],["2026-12-04",92.641,112],["2026-12-07",101.76,162],["2026-12-08",80.25,12]]},{"code":"118069","name":"爱科转债","bsym":"sh118069","ssym":"sh688092","cp":28.61,"price":167.705,"r_cb":0.035958,"r_stk":0.05848,"amount":1523590000,"premium":140.986,"young":false,"ph":[["2026-12-02",151.89,35],["2026-12-03",135.965,40],["2026-12-04",141.303,10],["2026-12-07",146.225,24],["2026-12-08",140.986,13]]},{"code":"123275","name":"肇民转债","bsym":"sz123275","ssym":"sz301000","cp":33.76,"price":166.083,"r_cb":0.018914,"r_stk":0.04672,"amount":1441940000,"premium":65.739,"young":false,"ph":[["2026-12-02",71.621,26],["2026-12-03",73.387,46],["2026-12-04",60.671,18],["2026-12-07",70.262,12],["2026-12-08",65.739,14]]},{"code":"123260","name":"卓镁转债","bsym":"sz123260","ssym":"sz301398","cp":45.0,"price":157.0,"r_cb":0.071672,"r_stk":0.114171,"amount":1341340000,"premium":58.764,"young":false,"ph":[["2026-12-02",64.714,72],["2026-12-03",61.067,89],["2026-12-04",62.278,89],["2026-12-07",65.06,84],["2026-12-08",58.764,15]]},{"code":"113706","name":"金帝转债","bsym":"sh113706","ssym":"sh603270","cp":30.52,"price":162.983,"r_cb":0.102764,"r_stk":0.100188,"amount":1332810000,"premium":69.654,"young":false,"ph":[["2026-12-02",65.899,21],["2026-12-03",61.514,13],["2026-12-04",64.384,28],["2026-12-07",69.257,64],["2026-12-08",69.654,16]]},{"code":"118061","name":"茂莱转债","bsym":"sh118061","ssym":"sh688502","cp":364.15,"price":174.347,"r_cb":0.003136,"r_stk":0.028675,"amount":1276980000,"premium":36.244,"young":false,"ph":[["2026-12-02",29.497,31],["2026-12-03",31.0,15],["2026-12-04",24.788,1],["2026-12-07",39.713,11],["2026-12-08",36.244,17]]},{"code":"123255","name":"鼎龙转债","bsym":"sz123255","ssym":"sz300054","cp":28.38,"price":320.64,"r_cb":0.031644,"r_stk":0.007831,"amount":1255910000,"premium":41.41,"young":false,"ph":[["2026-12-02",31.774,18],["2026-12-03",34.983,3],["2026-12-04",38.349,13],["2026-12-07",38.146,16],["2026-12-08",41.41,18]]},{"code":"118007","name":"山石转债","bsym":"sh118007","ssym":"sh688030","cp":16.5,"price":144.165,"r_cb":-0.015589,"r_stk":-0.006971,"amount":1191910000,"premium":28.441,"young":false,"ph":[["2026-12-02",37.73,4],["2026-12-03",29.193,1],["2026-12-04",25.493,2],["2026-12-07",29.565,7],["2026-12-08",28.441,19]]},{"code":"123118","name":"惠城转债","bsym":"sz123118","ssym":"sz300779","cp":10.33,"price":467.5,"r_cb":-0.005317,"r_stk":0.053689,"amount":1105500000,"premium":87.836,"young":false,"ph":[["2026-12-02",92.116,22],["2026-12-03",89.541,29],["2026-12-04",83.735,12],["2026-12-07",98.979,5],["2026-12-08",87.836,20]]}]};
-var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null;
+<div id="cht"></div>
+<details style="margin:0 12px 20px"><summary>图表说明</summary><div class="in">
+双指缩放 / 左右拖动，点图查看数值<br>
+<b>溢价率</b>：紫色实线为转股溢价率，橙/蓝/灰虚线为 5/10/20 日均线<br>
+<b>开盘涨跌</b>：柱子画在实际开盘日，= 当日开盘 / 前一日收盘 − 1；黑框 = 前一日转债强于正股（gap&gt;0）<br>
+<b>顶部数字</b>：当日转债涨跌 − 正股涨跌(%)，红正绿负<br>
+<b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
+<b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
+<script>var D={"date":"2026-12-08","qtime":"16:15","mode":"close","top":10,"npick":3,"gen":"202612081730","rows":[{"code":"111012","name":"福新转债","bsym":"sh111012","ssym":"sh605488","cp":11.11,"price":643.509,"r_cb":0.025934,"r_stk":0.049893,"amount":4671010000,"premium":45.817,"young":false,"ph":[["2026-12-02",50.804,3],["2026-12-03",53.386,7],["2026-12-04",49.41,6],["2026-12-07",49.222,1],["2026-12-08",45.817,1]],"stat":{"n":26,"win":0.654,"avg":1.245}},{"code":"118058","name":"微导转债","bsym":"sh118058","ssym":"sh688147","cp":33.29,"price":284.636,"r_cb":0.070599,"r_stk":0.020643,"amount":4322690000,"premium":38.876,"young":false,"ph":[["2026-12-02",25.104,2],["2026-12-03",33.611,2],["2026-12-04",28.611,3],["2026-12-07",32.396,2],["2026-12-08",38.876,2]],"stat":{"n":29,"win":0.483,"avg":0.235}},{"code":"123273","name":"三江转债","bsym":"sz123273","ssym":"sz301059","cp":14.43,"price":404.573,"r_cb":-0.014203,"r_stk":0.035971,"amount":3876890000,"premium":479.166,"young":false,"ph":[["2026-12-02",535.264,5],["2026-12-03",474.122,5],["2026-12-04",461.723,8],["2026-12-07",508.643,4],["2026-12-08",479.166,3]],"stat":{"n":18,"win":0.556,"avg":0.308}},{"code":"113643","name":"风语转债","bsym":"sh113643","ssym":"sh603466","cp":11.8,"price":152.485,"r_cb":0.067142,"r_stk":0.1,"amount":2337340000,"premium":12.81,"young":false,"ph":[["2026-12-02",6.975,13],["2026-12-03",12.764,36],["2026-12-04",15.915,27],["2026-12-07",16.284,34],["2026-12-08",12.81,4]],"stat":{"n":20,"win":0.45,"avg":-0.107}},{"code":"111024","name":"澳弘转债","bsym":"sh111024","ssym":"sh605058","cp":33.35,"price":178.401,"r_cb":0.024728,"r_stk":0.024482,"amount":2195610000,"premium":45.079,"young":false,"ph":[["2026-12-02",40.495,9],["2026-12-03",37.371,14],["2026-12-04",39.889,15],["2026-12-07",45.044,15],["2026-12-08",45.079,5]],"stat":{"n":20,"win":0.7,"avg":1.536}},{"code":"123229","name":"艾录转债","bsym":"sz123229","ssym":"sz301062","cp":9.95,"price":132.05,"r_cb":0.066407,"r_stk":0.199659,"amount":2147230000,"premium":86.899,"young":false,"ph":[["2026-12-02",101.061,224],["2026-12-03",84.972,56],["2026-12-04",88.061,167],["2026-12-07",110.252,80],["2026-12-08",86.899,6]],"stat":{"n":28,"win":0.536,"avg":-0.01}},{"code":"123241","name":"欧通转债","bsym":"sz123241","ssym":"sz300870","cp":30.8,"price":391.333,"r_cb":0.016452,"r_stk":0.033285,"amount":1942120000,"premium":30.727,"young":false,"ph":[["2026-12-02",27.812,6],["2026-12-03",29.213,11],["2026-12-04",26.341,11],["2026-12-07",32.892,8],["2026-12-08",30.727,7]],"stat":{"n":24,"win":0.375,"avg":-0.277}},{"code":"113677","name":"华懋转债","bsym":"sh113677","ssym":"sh603306","cp":33.66,"price":172.304,"r_cb":0.043855,"r_stk":0.063024,"amount":1901390000,"premium":30.743,"young":false,"ph":[["2026-12-02",30.671,23],["2026-12-03",27.64,23],["2026-12-04",31.179,22],["2026-12-07",33.144,26],["2026-12-08",30.743,8]],"stat":{"n":24,"win":0.417,"avg":0.325}},{"code":"123176","name":"精测转2","bsym":"sz123176","ssym":"sz300567","cp":64.51,"price":242.5,"r_cb":0.040902,"r_stk":0.005747,"amount":1854660000,"premium":31.459,"young":false,"ph":[["2026-12-02",21.367,8],["2026-12-03",25.276,10],["2026-12-04",24.477,9],["2026-12-07",27.02,9],["2026-12-08",31.459,9]],"stat":{"n":21,"win":0.476,"avg":0.104}},{"code":"118064","name":"联瑞转债","bsym":"sh118064","ssym":"sh688300","cp":48.5,"price":253.532,"r_cb":0.061972,"r_stk":0.051528,"amount":1755430000,"premium":45.898,"young":false,"ph":[["2026-12-02",35.567,12],["2026-12-03",39.291,6],["2026-12-04",41.194,14],["2026-12-07",44.463,17],["2026-12-08",45.898,10]],"stat":{"n":24,"win":0.458,"avg":0.85}},{"code":"123270","name":"盛德转债","bsym":"sz123270","ssym":"sz300881","cp":53.43,"price":276.0,"r_cb":0.043478,"r_stk":0.064072,"amount":1691710000,"premium":557.747,"young":false,"ph":[["2026-12-02",610.999,14],["2026-12-03",567.141,19],["2026-12-04",559.157,5],["2026-12-07",570.728,13],["2026-12-08",557.747,11]],"stat":{"n":23,"win":0.565,"avg":0.369}},{"code":"118078","name":"航亚转债","bsym":"sh118078","ssym":"sh688510","cp":23.93,"price":140.253,"r_cb":0.048197,"r_stk":0.173283,"amount":1670400000,"premium":80.25,"young":false,"ph":[["2026-12-02",94.979,119],["2026-12-03",91.896,137],["2026-12-04",92.641,112],["2026-12-07",101.76,162],["2026-12-08",80.25,12]],"stat":{"n":6,"win":0.833,"avg":0.864}},{"code":"118069","name":"爱科转债","bsym":"sh118069","ssym":"sh688092","cp":28.61,"price":167.705,"r_cb":0.035958,"r_stk":0.05848,"amount":1523590000,"premium":140.986,"young":false,"ph":[["2026-12-02",151.89,35],["2026-12-03",135.965,40],["2026-12-04",141.303,10],["2026-12-07",146.225,24],["2026-12-08",140.986,13]],"stat":{"n":23,"win":0.739,"avg":0.637}},{"code":"123275","name":"肇民转债","bsym":"sz123275","ssym":"sz301000","cp":33.76,"price":166.083,"r_cb":0.018914,"r_stk":0.04672,"amount":1441940000,"premium":65.739,"young":false,"ph":[["2026-12-02",71.621,26],["2026-12-03",73.387,46],["2026-12-04",60.671,18],["2026-12-07",70.262,12],["2026-12-08",65.739,14]],"stat":{"n":23,"win":0.391,"avg":0.154}},{"code":"123260","name":"卓镁转债","bsym":"sz123260","ssym":"sz301398","cp":45.0,"price":157.0,"r_cb":0.071672,"r_stk":0.114171,"amount":1341340000,"premium":58.764,"young":false,"ph":[["2026-12-02",64.714,72],["2026-12-03",61.067,89],["2026-12-04",62.278,89],["2026-12-07",65.06,84],["2026-12-08",58.764,15]],"stat":{"n":23,"win":0.522,"avg":-0.02}},{"code":"113706","name":"金帝转债","bsym":"sh113706","ssym":"sh603270","cp":30.52,"price":162.983,"r_cb":0.102764,"r_stk":0.100188,"amount":1332810000,"premium":69.654,"young":false,"ph":[["2026-12-02",65.899,21],["2026-12-03",61.514,13],["2026-12-04",64.384,28],["2026-12-07",69.257,64],["2026-12-08",69.654,16]],"stat":{"n":21,"win":0.429,"avg":-0.183}},{"code":"118061","name":"茂莱转债","bsym":"sh118061","ssym":"sh688502","cp":364.15,"price":174.347,"r_cb":0.003136,"r_stk":0.028675,"amount":1276980000,"premium":36.244,"young":false,"ph":[["2026-12-02",29.497,31],["2026-12-03",31.0,15],["2026-12-04",24.788,1],["2026-12-07",39.713,11],["2026-12-08",36.244,17]],"stat":{"n":22,"win":0.636,"avg":0.247}},{"code":"123255","name":"鼎龙转债","bsym":"sz123255","ssym":"sz300054","cp":28.38,"price":320.64,"r_cb":0.031644,"r_stk":0.007831,"amount":1255910000,"premium":41.41,"young":false,"ph":[["2026-12-02",31.774,18],["2026-12-03",34.983,3],["2026-12-04",38.349,13],["2026-12-07",38.146,16],["2026-12-08",41.41,18]],"stat":{"n":24,"win":0.583,"avg":0.64}},{"code":"118007","name":"山石转债","bsym":"sh118007","ssym":"sh688030","cp":16.5,"price":144.165,"r_cb":-0.015589,"r_stk":-0.006971,"amount":1191910000,"premium":28.441,"young":false,"ph":[["2026-12-02",37.73,4],["2026-12-03",29.193,1],["2026-12-04",25.493,2],["2026-12-07",29.565,7],["2026-12-08",28.441,19]],"stat":{"n":24,"win":0.708,"avg":0.352}},{"code":"123118","name":"惠城转债","bsym":"sz123118","ssym":"sz300779","cp":10.33,"price":467.5,"r_cb":-0.005317,"r_stk":0.053689,"amount":1105500000,"premium":87.836,"young":false,"ph":[["2026-12-02",92.116,22],["2026-12-03",89.541,29],["2026-12-04",83.735,12],["2026-12-07",98.979,5],["2026-12-08",87.836,20]],"stat":{"n":25,"win":0.56,"avg":-0.388}}]};
+var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null,LASTQ=null;
+var TR=JSON.parse(localStorage.getItem('cbTrades')||'[]'),KL={};
 function pc(x,d){if(x==null||isNaN(x))return '-';return (x>0?'+':'')+(x*100).toFixed(d==null?2:d)+'%';}
 function cl(x){return x>0?'up':(x<0?'dn':'');}
 function bj(){var n=new Date();return new Date(n.getTime()+(n.getTimezoneOffset()+480)*60000);}
@@ -84,11 +97,18 @@ function chips(r){
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span></div>';
 }
 function draw(qdate,label){
+  LASTQ=[qdate,label];
   var rs=evalRows(qdate),picks=rs.filter(function(r){return r.pick;});
+  var qd=qdate;
   document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){
-    return '<div class="pk" onclick="show(\''+r.code+'\')"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span><span class="go">复盘图 ›</span></div>'+
-      '<div class="p"><span class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</span><span class="'+cl(r.r_cb)+'">'+pc(r.r_cb)+'</span>'+
-      '<span class="cd">正股 <span class="'+cl(r.r_stk)+'">'+pc(r.r_stk)+'</span></span><span class="am">'+(r.amount/1e8).toFixed(1)+'亿 · 第'+r.rank+'</span></div>'+chips(r)+'</div>';
+    var s=r.stat,on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
+    var st=s&&s.n?(s.n+'次 胜'+Math.round(s.win*100)+'% 均<span class="'+cl(s.avg)+'">'+(s.avg>0?'+':'')+s.avg.toFixed(2)+'%</span>'):'无';
+    return '<div class="pk"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+      '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
+      '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+      '<div><span>卖出</span><b>明日开盘</b></div>'+
+      '<div><span>同类信号近60日 · 次日开盘</span><b>'+st+'</b></div></div>'+
+      '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">已按策略收盘买入，记入我的结算</label></div>';
   }).join(''):'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
     return '<div class="row'+(r.pick?' sel':'')+'" onclick="show(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
@@ -124,6 +144,57 @@ function refresh(){
 draw(D.date,'<span class="dot"></span>定时快照 '+D.date.slice(5)+' '+D.qtime);
 refresh();
 setInterval(function(){if(trading())refresh();},15000);
+// ---- 我的结算：勾选记录存本机 localStorage，按买入日收盘价、次日开盘价结算（腾讯日K）
+function saveTR(){localStorage.setItem('cbTrades',JSON.stringify(TR));}
+function tick(code,name,sym,d,on){
+  TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
+  if(on)TR.push({d:d,code:code,name:name,sym:sym});
+  saveTR();mine();
+}
+function untick(i){if(confirm('删除这条记录？')){TR.splice(i,1);saveTR();mine();drawAgain();}}
+function drawAgain(){if(LASTQ)draw(LASTQ[0],LASTQ[1]);}
+function kline(sym,cb){
+  if(KL[sym])return cb(KL[sym]);
+  var v='kl_'+sym,s=document.createElement('script');
+  s.src='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?_var='+v+'&param='+sym+',day,,,120,&r='+Date.now();
+  s.onload=function(){try{KL[sym]=window[v].data[sym].day;}catch(e){KL[sym]=[];}s.remove();cb(KL[sym]);};
+  s.onerror=function(){s.remove();cb([]);};
+  document.head.appendChild(s);
+}
+function mine(){
+  var el=document.getElementById('mine');
+  if(!TR.length){el.innerHTML='<div class="empty">还没有记录；在今日入选卡片里勾选即可记入</div>';return;}
+  var todo=TR.filter(function(x){return x.s==null;}),left=todo.length;
+  var fin=function(){
+    var done=TR.filter(function(x){return x.s!=null;});
+    var html='';
+    if(done.length){
+      var net=done.map(function(x){return x.s/x.b-1-0.0006;}),win=net.filter(function(v){return v>0;}).length;
+      var avg=net.reduce(function(a,b){return a+b;},0)/net.length,cum=net.reduce(function(a,v){return a*(1+v);},1)-1;
+      html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span>累计(复利)</span></div></div>';
+    }
+    html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
+      TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
+        var x=p[0],r=x.s!=null?x.s/x.b-1-0.0006:null;
+        return '<tr><td>'+x.d.slice(5)+'</td><td>'+x.name+'</td><td>'+(x.b?x.b.toFixed(2):'待收盘')+'</td><td>'+(x.s!=null?x.s.toFixed(2):'待开盘')+
+          '</td><td class="'+cl(r)+'">'+(r==null?'-':pc(r))+'</td><td class="del" onclick="untick('+p[1]+')">×</td></tr>';
+      }).join('')+'</table>';
+    el.innerHTML=html;
+  };
+  if(!left)return fin();
+  todo.forEach(function(x){
+    kline(x.sym,function(k){
+      var i=k.findIndex(function(r){return r[0]===x.d;});
+      var t=bj(),today=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
+      var closed=x.d<today||t.getHours()*60+t.getMinutes()>=900;
+      if(i>=0&&closed)x.b=+k[i][2];
+      if(i>=0&&k[i+1])x.s=+k[i+1][1];
+      saveTR();if(--left===0)fin();
+    });
+  });
+}
+mine();
 var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
 function hide(){document.getElementById('ov').style.display='none';}
 function show(code){
@@ -144,10 +215,10 @@ function chart(code){
   if(!CH) CH=echarts.init(document.getElementById('cht'));
   var n=d.dates.length, idx=[0,1,2,3,4,5];
   var H=[[48,150],[220,110],[365,230],[630,230],[895,95],[1010,95]];
-  var tl=['转股溢价率%(紫) / MA5(橙) MA10(蓝) MA20(灰)','开盘涨跌%（顶部=当日gap）',d.name+' 日K',d.sname+' 日K',
+  var tl=['转股溢价率%','开盘涨跌%（顶部=当日gap）',d.name+' 日K',d.sname+' 日K',
           d.name+' 成交额(亿) / 换手%',d.sname+' 成交额(亿) / 换手%'];
   var grid=H.map(function(h){return {left:46,right:44,top:h[0],height:h[1]};});
-  var title=H.map(function(h,i){return {text:tl[i],top:i?h[0]-20:0,left:46,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}};});
+  var title=H.map(function(h,i){return {text:tl[i],top:i?h[0]-20:0,left:i?46:6,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}};});
   var xAxis=idx.map(function(i){return {type:'category',gridIndex:i,data:d.dates,boundaryGap:true,
      position:i?'bottom':'top',axisLabel:{show:i===0,fontSize:10},axisTick:{show:i===0}};});
   var ya=function(g,o){return Object.assign({type:'value',gridIndex:g,scale:true,splitNumber:3,axisLabel:{fontSize:10},splitLine:{lineStyle:{color:'#eee'}}},o||{});};
@@ -171,10 +242,11 @@ function chart(code){
        return {value:v,itemStyle:{color:v>=0?UP:DN,borderColor:d.prev_gap[i]>0?'#000':'rgba(0,0,0,0)',borderWidth:1.2}};})},
     {name:'gap',type:'scatter',xAxisIndex:1,yAxisIndex:1,symbolSize:0,silent:true,tooltip:{show:false},
      data:d.gap.map(function(v,i){return v===null?null:{value:[i,top*1.2+0.3],label:{show:true,fontSize:9,
-       color:v>0?UP:DN,formatter:(v>0?'+':'')+v.toFixed(0)}};}).filter(function(x){return x;})},
+       color:v>0?UP:DN,formatter:String(Math.round(v)).replace('-0','0')}};}).filter(function(x){return x;})},
     cdl(d.name,d.cb,2),cdl(d.sname,d.st,3),
     vol(d.cb_amt,cu,4,4),turn(d.cb_turn,4,5),vol(d.st_amt,su,5,6),turn(d.st_turn,5,7)];
   CH.setOption({animation:false,title:title,grid:grid,xAxis:xAxis,yAxis:yAxis,series:series,
+    legend:{data:['溢价率','MA5','MA10','MA20'],top:0,right:4,itemWidth:16,itemHeight:6,itemGap:5,textStyle:{fontSize:10}},
     tooltip:{trigger:'axis',axisPointer:{type:'cross'},confine:true,textStyle:{fontSize:11}},
     axisPointer:{link:[{xAxisIndex:'all'}]},
     dataZoom:[{type:'inside',xAxisIndex:idx,startValue:Math.max(0,n-30),endValue:n-1}]},true);
