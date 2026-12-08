@@ -125,10 +125,10 @@ def snapshot() -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- 复盘图数据（页面点击候选显示）
-# 主规则 2023-01~2026-12 全部 1389 笔（扣 6bp）：胜率 50.9%，均盈 +1.64%，均亏 −0.96%，盈亏比 1.71，凯利 0.22
-# 单笔最差 −7.6%，1% 分位 −4.8%（an_cb_stable_search.py / trades_main_rule.csv）
-COST = 0.0006
-PRIOR = dict(p=0.509, win=0.0164, loss=0.0096, n=30)   # n=先验权重（相当于 30 笔）
+# 主规则 2023-01~2026-12 全部 1389 笔（扣 4bp）：胜率 52.1%，均盈 +1.62%，均亏 −0.96%，盈亏比 1.69，凯利 0.24
+# 单笔最差 −7.6%，1% 分位 −4.7%（an_cb_stable_search.py / trades_main_rule.csv，原 6bp 加回 2bp）
+COST = 0.0004
+PRIOR = dict(p=0.521, win=0.0162, loss=0.0096, n=30)   # n=先验权重（相当于 30 笔）
 MAX_POS = 1 / 3                                          # 单只上限：策略资金的 1/3
 
 
@@ -383,6 +383,9 @@ APP_CSS = """
 .empty{background:#fff;border-radius:12px;padding:18px;text-align:center;color:#8a8f99}
 .kv{display:flex;gap:6px;margin:10px 0 6px}.kv div{flex:1;background:#f7f8fa;border-radius:8px;padding:6px 8px;white-space:nowrap;text-align:center}
 .kv div.pos{background:#fff1f0}.kv div.pos b{color:#e53935}.note{font-size:12px;color:#8a8f99;margin-bottom:8px}
+.pk.gray{border-left-color:#b0b5bd}.pk.gray .kv div.pos{background:#f7f8fa}.pk.gray .kv div.pos b{color:#8a8f99}
+.pk.inl{margin:0;border-radius:0;box-shadow:none;background:#fafbfc;border-bottom:1px solid #f0f1f3}
+.arr{color:#c0c4cc;margin-left:6px;transition:transform .15s}.row.open .arr{transform:rotate(90deg)}
 .kv span{display:block;font-size:11px;color:#8a8f99}.kv b{font-size:15px;font-weight:600}
 .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
 .del{color:#c0c4cc;cursor:pointer;font-size:16px}
@@ -429,28 +432,35 @@ function chips(r){
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span></div>';
 }
+var OPEN={};
+function card(r,qd,inList){
+  var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
+  var f=function(v,d){return v==null?'-':v.toFixed(d);};
+  return '<div class="pk'+(r.pick?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+    '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
+    '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+    '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
+    '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
+    '<div class="pos"><span>推荐仓位</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*100)+'%'))+'</b></div></div>'+
+    '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span>'+
+    (r.pick||s.pos==null?'':'（若入选仓位 '+Math.round(s.pos*100)+'%）')+'</div>'+
+    '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
+    (r.pick?'已按策略收盘买入，记入我的结算':'已收盘买入（非策略入选），记入我的结算')+'</label></div>';
+}
+function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
 function draw(qdate,label){
   LASTQ=[qdate,label];
   var rs=evalRows(qdate),picks=rs.filter(function(r){return r.pick;});
   var qd=qdate;
-  document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){
-    var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
-    var f=function(v,d){return v==null?'-':v.toFixed(d);};
-    return '<div class="pk"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
-      '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
-      '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
-      '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
-      '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
-      '<div class="pos"><span>推荐仓位</span><b>'+(s.pos==null?'-':Math.round(s.pos*100)+'%')+'</b></div></div>'+
-      '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
-      ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
-      '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">已按策略收盘买入，记入我的结算</label></div>';
-  }).join(''):'<div class="empty">暂无满足全部条件的转债</div>';
+  document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){return card(r,qd,false);}).join('')
+    :'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
-    return '<div class="row'+(r.pick?' sel':'')+'" onclick="show(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
+    return '<div class="row'+(r.pick?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
       '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
       '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
-      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div></div>';
+      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
+      (OPEN[r.code]?card(r,qd,true):'');
   }).join('');
   document.getElementById('st').innerHTML=label;
 }
@@ -485,7 +495,7 @@ function saveTR(){localStorage.setItem('cbTrades',JSON.stringify(TR));}
 function tick(code,name,sym,d,on){
   TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
   if(on)TR.push({d:d,code:code,name:name,sym:sym});
-  saveTR();mine();
+  saveTR();mine();drawAgain();
 }
 function untick(i){if(confirm('删除这条记录？')){TR.splice(i,1);saveTR();mine();drawAgain();}}
 function drawAgain(){if(LASTQ)draw(LASTQ[0],LASTQ[1]);}
@@ -505,14 +515,14 @@ function mine(){
     var done=TR.filter(function(x){return x.s!=null;});
     var html='';
     if(done.length){
-      var net=done.map(function(x){return x.s/x.b-1-0.0006;}),win=net.filter(function(v){return v>0;}).length;
+      var net=done.map(function(x){return x.s/x.b-1-D.cost;}),win=net.filter(function(v){return v>0;}).length;
       var avg=net.reduce(function(a,b){return a+b;},0)/net.length,cum=net.reduce(function(a,v){return a*(1+v);},1)-1;
       html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
         '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span>累计(复利)</span></div></div>';
     }
     html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
       TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
-        var x=p[0],r=x.s!=null?x.s/x.b-1-0.0006:null;
+        var x=p[0],r=x.s!=null?x.s/x.b-1-D.cost:null;
         return '<tr><td>'+x.d.slice(5)+'</td><td>'+x.name+'</td><td>'+(x.b?x.b.toFixed(2):'待收盘')+'</td><td>'+(x.s!=null?x.s.toFixed(2):'待开盘')+
           '</td><td class="'+cl(r)+'">'+(r==null?'-':pc(r))+'</td><td class="del" onclick="untick('+p[1]+')">×</td></tr>';
       }).join('')+'</table>';
@@ -561,12 +571,12 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
                          premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
                          stat=charts.get(r["code"], {}).get("stat")))
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=TOP, npick=N_PICK,
-                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", rows=rows)
+                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, rows=rows)
 
     done = load_picks().dropna(subset=["ret"])
     stat, hist_rows = "<div class='empty'>暂无</div>", ""
     if len(done):
-        net = done["ret"] - 0.0006
+        net = done["ret"] - COST
         cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
         stat = (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
                 f"<div><b class='{'up' if net.mean() > 0 else 'dn'}'>{net.mean() * 100:+.2f}%</b><span>单笔均值</span></div>"
@@ -582,8 +592,8 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <div class="hd"><h1>转债隔夜信号</h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选 <small>收盘买入 · 次日开盘卖出</small></div><div id="picks"></div>
-<div class="sec">成交额前 10 <small>点击看复盘图</small></div><div class="box" id="list"></div>
-<div class="sec">我的结算 <small>勾选入选卡片记入 · 扣 6bp 成本</small></div><div class="box" id="mine"></div>
+<div class="sec">成交额前 10 <small>点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>策略全部入选的自动记录</summary><div class="in" style="padding:0">{stat}{hist_rows}</div></details>
 <div class="sec">说明</div>
 <details><summary>选债规则</summary><div class="in">
@@ -597,10 +607,10 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
 <b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
 蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = 入选<br>
-<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率、盈亏比、平均净收益（扣 6bp）<br>
-<b>胜率 / 盈亏比</b>：上面单债样本少（20~30 次）噪声大，所以向全策略回测（1389 笔：胜率 51%，盈亏比 1.71）收缩，相当于把全策略当作 30 笔先验样本混合<br>
+<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率、盈亏比、平均净收益（扣 4bp）<br>
+<b>胜率 / 盈亏比</b>：上面单债样本少（20~30 次）噪声大，所以向全策略回测（1389 笔：胜率 52%，盈亏比 1.69）收缩，相当于把全策略当作 30 笔先验样本混合<br>
 <b>盈亏比</b> = 平均盈利 ÷ 平均亏损<br>
-<b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.22)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −4.8%，3 只全满即满仓<br>
+<b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.24)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −4.7%，3 只全满即满仓<br>
 <b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 <b>页面实时</b>：打开页面即从腾讯行情拉取最新价，交易时段每 15 秒刷新，并在浏览器里重新计算排名、条件和入选（左上角绿点闪烁 = 实时）<br>
@@ -632,6 +642,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
     ap.add_argument("--no-notify", action="store_true")
+    ap.add_argument("--force", action="store_true", help="行情日期不是今天也照常生成（本地重建页面用）")
     a = ap.parse_args()
     os.makedirs(STATE, exist_ok=True)
     now = dt.datetime.now(TZ)
@@ -639,7 +650,7 @@ def main() -> int:
     today = snapshot()
     qtime = today["qtime"].max()
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
-    if date != now.strftime("%Y-%m-%d"):
+    if date != now.strftime("%Y-%m-%d") and not a.force:
         print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过")
         return 0
     t = evaluate(today, date)
