@@ -5,15 +5,76 @@ h1{font-size:20px;margin:4px 0}h3{margin:16px 0 6px}.sub{color:#666;font-size:13
 .card{background:#fff;border-radius:10px;padding:12px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.08);line-height:1.6}
 .pick{border-left:5px solid #d62728}table{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
 td,th{padding:5px 3px;border-bottom:1px solid #eee;text-align:center}tr.hl{background:#fff3f3}
-.up{color:#d62728}.dn{color:#2ca02c}</style></head><body>
+.up{color:#d62728}.dn{color:#2ca02c}.lk{color:#1565c0}tr[onclick],.card[onclick]{cursor:pointer}
+#ov{display:none;position:fixed;inset:0;background:#fff;z-index:9;overflow-y:auto}
+#ovh{position:sticky;top:0;background:#fff;padding:8px 12px;border-bottom:1px solid #ddd;display:flex;justify-content:space-between;align-items:center;z-index:2}
+#ovh button{font-size:16px;padding:4px 14px}#cht{width:100%;height:1120px}#note{font-size:12px;color:#666;padding:0 12px}</style></head><body>
 <h1>转债隔夜信号　2026-12-08</h1>
-<div class="sub">收盘确认｜行情 16:15｜生成 16:24</div>
-<h3>今日入选（收盘买入，次日开盘卖出）</h3><div class='card pick'><b>微导转债</b> 118058<br>现价 284.636　成交 43.2亿（第 2）<br>转债 +7.06% / 正股 +2.06% → gap +5.00%<br>溢价率 38.9% / MA5 31.7%</div><div class='card pick'><b>精测转2</b> 123176<br>现价 242.500　成交 18.5亿（第 9）<br>转债 +4.09% / 正股 +0.57% → gap +3.52%<br>溢价率 31.5% / MA5 25.9%</div>
-<h3>成交额前 15</h3><table><tr><th>名次</th><th>名称</th><th>成交亿</th><th>gap</th><th>溢价/MA5</th><th>近3日前10</th><th>热·gap·溢价</th></tr><tr class=''><td>1</td><td>福新转债</td><td>46.7</td><td>-2.4%</td><td>46/50</td><td>3</td><td>✅··</td></tr><tr class='hl'><td>2</td><td>微导转债</td><td>43.2</td><td>+5.0%</td><td>39/32</td><td>3</td><td>✅✅✅</td></tr><tr class=''><td>3</td><td>三江转债</td><td>38.8</td><td>-5.0%</td><td>479/492</td><td>3</td><td>✅··</td></tr><tr class=''><td>4</td><td>风语转债</td><td>23.4</td><td>-3.3%</td><td>13/13</td><td>1</td><td>···</td></tr><tr class=''><td>5</td><td>澳弘转债</td><td>22.0</td><td>+0.0%</td><td>45/42</td><td>1</td><td>·✅✅</td></tr><tr class=''><td>6</td><td>艾录转债</td><td>21.5</td><td>-13.3%</td><td>87/94</td><td>1</td><td>···</td></tr><tr class=''><td>7</td><td>欧通转债</td><td>19.4</td><td>-1.7%</td><td>31/29</td><td>2</td><td>✅·✅</td></tr><tr class=''><td>8</td><td>华懋转债</td><td>19.0</td><td>-1.9%</td><td>31/31</td><td>1</td><td>··✅</td></tr><tr class='hl'><td>9</td><td>精测转2</td><td>18.5</td><td>+3.5%</td><td>31/26</td><td>3</td><td>✅✅✅</td></tr><tr class=''><td>10</td><td>联瑞转债</td><td>17.6</td><td>+1.0%</td><td>46/41</td><td>1</td><td>·✅✅</td></tr><tr class=''><td>11</td><td>盛德转债</td><td>16.9</td><td>-2.1%</td><td>558/573</td><td>1</td><td>···</td></tr><tr class=''><td>12</td><td>航亚转债</td><td>16.7</td><td>-12.5%</td><td>80/92</td><td>0</td><td>···</td></tr><tr class=''><td>13</td><td>爱科转债</td><td>15.2</td><td>-2.3%</td><td>141/143</td><td>1</td><td>···</td></tr><tr class=''><td>14</td><td>肇民转债</td><td>14.4</td><td>-2.8%</td><td>66/68</td><td>0</td><td>···</td></tr><tr class=''><td>15</td><td>卓镁转债</td><td>13.4</td><td>-4.2%</td><td>59/62</td><td>0</td><td>···</td></tr></table>
+<div class="sub">收盘确认｜行情 16:15｜生成 16:38</div>
+<h3>今日入选（收盘买入，次日开盘卖出）</h3><div class='card pick' onclick="show('118058')"><b>微导转债</b> 118058　<span class='lk'>复盘图 ›</span><br>现价 284.636　成交 43.2亿（第 2）<br>转债 +7.06% / 正股 +2.06% → gap +5.00%<br>溢价率 38.9% / MA5 31.7%</div><div class='card pick' onclick="show('123176')"><b>精测转2</b> 123176　<span class='lk'>复盘图 ›</span><br>现价 242.500　成交 18.5亿（第 9）<br>转债 +4.09% / 正股 +0.57% → gap +3.52%<br>溢价率 31.5% / MA5 25.9%</div>
+<h3>成交额前 10 <span class="sub">（点击看复盘图）</span></h3><table><tr><th>名次</th><th>名称</th><th>成交亿</th><th>gap</th><th>溢价/MA5</th><th>近3日前10</th><th>热·gap·溢价</th></tr><tr class='' onclick="show('111012')"><td>1</td><td class='lk'>福新转债</td><td>46.7</td><td>-2.4%</td><td>46/50</td><td>3</td><td>✅··</td></tr><tr class='hl' onclick="show('118058')"><td>2</td><td class='lk'>微导转债</td><td>43.2</td><td>+5.0%</td><td>39/32</td><td>3</td><td>✅✅✅</td></tr><tr class='' onclick="show('123273')"><td>3</td><td class='lk'>三江转债</td><td>38.8</td><td>-5.0%</td><td>479/492</td><td>3</td><td>✅··</td></tr><tr class='' onclick="show('113643')"><td>4</td><td class='lk'>风语转债</td><td>23.4</td><td>-3.3%</td><td>13/13</td><td>1</td><td>···</td></tr><tr class='' onclick="show('111024')"><td>5</td><td class='lk'>澳弘转债</td><td>22.0</td><td>+0.0%</td><td>45/42</td><td>1</td><td>·✅✅</td></tr><tr class='' onclick="show('123229')"><td>6</td><td class='lk'>艾录转债</td><td>21.5</td><td>-13.3%</td><td>87/94</td><td>1</td><td>···</td></tr><tr class='' onclick="show('123241')"><td>7</td><td class='lk'>欧通转债</td><td>19.4</td><td>-1.7%</td><td>31/29</td><td>2</td><td>✅·✅</td></tr><tr class='' onclick="show('113677')"><td>8</td><td class='lk'>华懋转债</td><td>19.0</td><td>-1.9%</td><td>31/31</td><td>1</td><td>··✅</td></tr><tr class='hl' onclick="show('123176')"><td>9</td><td class='lk'>精测转2</td><td>18.5</td><td>+3.5%</td><td>31/26</td><td>3</td><td>✅✅✅</td></tr><tr class='' onclick="show('118064')"><td>10</td><td class='lk'>联瑞转债</td><td>17.6</td><td>+1.0%</td><td>46/41</td><td>1</td><td>·✅✅</td></tr></table>
 <h3>近期结算</h3><div class="sub">暂无已结算记录</div>
 <table><tr><th>日期</th><th>名称</th><th>买入</th><th>次日开盘</th><th>隔夜</th></tr></table>
 <details><summary>规则说明</summary><div class="card">1. 当日成交额前 10，且近 3 个交易日至少 2 天在前 10<br>
 2. 转债当日涨幅 &gt; 正股当日涨幅（gap&gt;0）<br>3. 转股溢价率 &gt; 5 日均线<br>
 4. 按成交额最多取 3 只，收盘买入、次日开盘全部卖出<br>
 回测 2026 样本外：年化 +59%，夏普 2.88，最大回撤 −3.7%；单笔胜率约 51%，靠多笔累积，单次不保证盈利。</div></details>
+<div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
+<div id="note">双指缩放/左右拖动；柱=当日开盘相对前一日收盘，黑框=前一日转债强于正股，顶部数字=当日转债涨跌−正股涨跌(%)；换手率按当前剩余规模/流通股本推算</div>
+<div id="cht"></div></div>
+<script src="echarts.min.js"></script><script>
+var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
+function hide(){document.getElementById('ov').style.display='none';}
+function show(code){
+  document.getElementById('ov').style.display='block';
+  var go=function(){draw(code);};
+  if(DATA) return go();
+  fetch('charts.json?v='+GEN).then(function(r){return r.json();}).then(function(j){DATA=j;go();})
+   .catch(function(){document.getElementById('ovt').textContent='图表数据加载失败';});
+}
+function draw(code){
+  var d=DATA[code];
+  if(!d){document.getElementById('ovt').textContent=code+' 暂无图表数据';if(CH)CH.clear();return;}
+  document.getElementById('ovt').textContent=d.name+' '+code+' / '+d.sname+' '+d.scode;
+  if(!CH) CH=echarts.init(document.getElementById('cht'));
+  var n=d.dates.length, idx=[0,1,2,3,4,5];
+  var H=[[48,150],[220,110],[365,230],[630,230],[895,95],[1010,95]];
+  var tl=['转股溢价率%(紫) / MA5(橙) MA10(蓝) MA20(灰)','开盘涨跌%（顶部=当日gap）',d.name+' 日K',d.sname+' 日K',
+          d.name+' 成交额(亿) / 换手%',d.sname+' 成交额(亿) / 换手%'];
+  var grid=H.map(function(h){return {left:46,right:44,top:h[0],height:h[1]};});
+  var title=H.map(function(h,i){return {text:tl[i],top:i?h[0]-20:0,left:46,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}};});
+  var xAxis=idx.map(function(i){return {type:'category',gridIndex:i,data:d.dates,boundaryGap:true,
+     position:i?'bottom':'top',axisLabel:{show:i===0,fontSize:10},axisTick:{show:i===0}};});
+  var ya=function(g,o){return Object.assign({type:'value',gridIndex:g,scale:true,splitNumber:3,axisLabel:{fontSize:10},splitLine:{lineStyle:{color:'#eee'}}},o||{});};
+  var orv=d.open_ret.filter(function(v){return v!==null;});
+  var top=Math.max.apply(null,orv.concat([1])), bot=Math.min.apply(null,orv.concat([0]));
+  var yAxis=[ya(0),ya(1,{scale:false,max:top*1.45+0.5,min:bot*1.3-0.5,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(0);}}}),
+     ya(2),ya(3),ya(4,{scale:false}),ya(4,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}}),
+     ya(5,{scale:false}),ya(5,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}})];
+  var upc=function(k){return d[k].map(function(c){return c[1]>=c[0];});};
+  var cu=upc('cb'), su=upc('st');
+  var line=function(nm,arr,c,dash,y){return {name:nm,type:'line',xAxisIndex:y===undefined?0:y,yAxisIndex:y===undefined?0:y,data:arr,
+     symbol:dash?'none':'circle',symbolSize:3,lineStyle:{width:dash?1:1.6,type:dash?'dashed':'solid',color:c},itemStyle:{color:c}};};
+  var cdl=function(nm,arr,g){return {name:nm,type:'candlestick',xAxisIndex:g,yAxisIndex:g,data:arr,
+     itemStyle:{color:'#fff',color0:DN,borderColor:UP,borderColor0:DN}};};
+  var vol=function(arr,ups,g,y){return {name:'成交额',type:'bar',xAxisIndex:g,yAxisIndex:y,barWidth:'60%',
+     data:arr.map(function(v,i){return {value:v,itemStyle:{color:ups[i]?UP:DN,opacity:0.55}};})};};
+  var turn=function(arr,g,y){return {name:'换手%',type:'line',xAxisIndex:g,yAxisIndex:y,data:arr,symbolSize:3,
+     lineStyle:{width:1.2,color:'#1f77b4'},itemStyle:{color:'#1f77b4'}};};
+  var series=[line('溢价率',d.prem,'#9467bd'),line('MA5',d.ma5,'#ff7f0e',1),line('MA10',d.ma10,'#1f77b4',1),line('MA20',d.ma20,'#7f7f7f',1),
+    {name:'开盘涨跌',type:'bar',xAxisIndex:1,yAxisIndex:1,barWidth:'60%',data:d.open_ret.map(function(v,i){
+       return {value:v,itemStyle:{color:v>=0?UP:DN,borderColor:d.prev_gap[i]>0?'#000':'rgba(0,0,0,0)',borderWidth:1.2}};})},
+    {name:'gap',type:'scatter',xAxisIndex:1,yAxisIndex:1,symbolSize:0,silent:true,tooltip:{show:false},
+     data:d.gap.map(function(v,i){return v===null?null:{value:[i,top*1.2+0.3],label:{show:true,fontSize:9,
+       color:v>0?UP:DN,formatter:(v>0?'+':'')+v.toFixed(0)}};}).filter(function(x){return x;})},
+    cdl(d.name,d.cb,2),cdl(d.sname,d.st,3),
+    vol(d.cb_amt,cu,4,4),turn(d.cb_turn,4,5),vol(d.st_amt,su,5,6),turn(d.st_turn,5,7)];
+  CH.setOption({animation:false,title:title,grid:grid,xAxis:xAxis,yAxis:yAxis,series:series,
+    tooltip:{trigger:'axis',axisPointer:{type:'cross'},confine:true,textStyle:{fontSize:11}},
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    dataZoom:[{type:'inside',xAxisIndex:idx,startValue:Math.max(0,n-30),endValue:n-1}]},true);
+  CH.resize();
+}
+
+var GEN="202612081638";</script>
 </body></html>

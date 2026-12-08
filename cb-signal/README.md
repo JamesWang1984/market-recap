@@ -22,3 +22,5 @@
 - `state/history.csv`：每日收盘快照（成交额、溢价率，保留 30 个交易日）
 - `state/picks.csv`：每日入选与次日开盘结算
 - `latest.json`：最新入选（机器可读）
+- `charts.json` + `echarts.min.js`：成交额前 10 的复盘图数据（点表格行/入选卡片打开）：溢价率+MA5/10/20、开盘涨跌+gap、转债/正股日K、成交额+换手率，近 60 日
+

@@ -26,6 +26,7 @@ import os
 import sys
 import time
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -36,6 +37,7 @@ PICKS = os.path.join(STATE, "picks.csv")
 NOTIFIED = os.path.join(STATE, "notified.json")
 PAGE = os.path.join(HERE, "index.html")
 LATEST = os.path.join(HERE, "latest.json")
+CHARTS = os.path.join(HERE, "charts.json")
 TZ = dt.timezone(dt.timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0"}
 SH_CB = ("110", "111", "113", "118")
@@ -93,7 +95,8 @@ def tencent(symbols) -> dict:
             key = line.split("=")[0].strip().split("_")[-1]
             try:
                 out[key] = dict(price=float(f[3]), prev=float(f[4]), open=float(f[5]),
-                                amount=float(f[37]) * 1e4, time=f[30])
+                                amount=float(f[37]) * 1e4, time=f[30], vol=float(f[6] or 0),
+                                turn=float(f[38] or 0))
             except (ValueError, IndexError):
                 pass
     return out
@@ -111,6 +114,7 @@ def snapshot() -> pd.DataFrame:
             continue
         cv = 100 / r["conv_price"] * s["price"]
         rows.append(dict(code=r["code"], name=r["name"], scode=r["scode"], sname=r["sname"], list_date=r["list_date"],
+                         conv_price=r["conv_price"], bsym=cb_sym[r["code"]], ssym=st_sym[r["scode"]],
                          price=a["price"], open=a["open"], r_cb=a["price"] / a["prev"] - 1,
                          r_stk=s["price"] / s["prev"] - 1, amount=a["amount"],
                          premium=(a["price"] / cv - 1) * 100, qtime=a["time"]))
@@ -118,6 +122,69 @@ def snapshot() -> pd.DataFrame:
     d["gap"] = d["r_cb"] - d["r_stk"]
     d["rank"] = d["amount"].rank(ascending=False, method="first")
     return d
+
+
+# ---------------------------------------------------------------- 复盘图数据（页面点击候选显示）
+def kline(sym: str, n: int) -> pd.DataFrame:
+    j = get_json(f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{n},")
+    d = j["data"][sym]
+    rows = d.get("day") or d.get("qfqday") or []
+    k = pd.DataFrame([x[:6] for x in rows], columns=["date", "open", "close", "high", "low", "vol"])
+    k[["open", "close", "high", "low", "vol"]] = k[["open", "close", "high", "low", "vol"]].astype(float)
+    return k
+
+
+def premium_hist(code: str) -> dict:
+    p = {"sty": "ALL", "token": "894050c76af8597a853f5b408b759f5d", "st": "date", "sr": "-1", "source": "WEB",
+         "type": "RPTA_WEB_KZZ_LS", "filter": f'(zcode="{code}")', "p": "1", "ps": "120"}
+    data = ((get_json("https://datacenter-web.eastmoney.com/api/data/get", p) or {}).get("result") or {}).get("data") or []
+    return {x["DATE"][:10]: float(x["SWAPOR"]) for x in data if x.get("SWAPOR") is not None}
+
+
+def with_amount_turn(k: pd.DataFrame, q: dict) -> pd.DataFrame:
+    """腾讯日K只有成交量；用今日实时 成交额/成交量/换手率 标定单位（手/股）和流通量（转债为剩余规模）"""
+    k = k.copy()
+    unit = 1.0
+    if q and q["vol"] > 0 and q["amount"] > 0:
+        unit = 10 ** round(float(np.log10(q["amount"] / (q["vol"] * q["price"]))))
+    k["amt"] = k["vol"] * unit * k["close"] / 1e8
+    k["turn"] = k["vol"] / q["vol"] * q["turn"] if q and q["vol"] > 0 and q["turn"] > 0 else float("nan")
+    return k
+
+
+def chart_data(t: pd.DataFrame, n_show=60) -> dict:
+    out = {}
+    for _, r in t.head(TOP).iterrows():
+        try:
+            q = tencent([r["bsym"], r["ssym"]])
+            b = with_amount_turn(kline(r["bsym"], n_show + 25), q.get(r["bsym"]))
+            s = with_amount_turn(kline(r["ssym"], n_show + 25), q.get(r["ssym"]))
+            b = b.merge(s.add_prefix("s_").rename(columns={"s_date": "date"}), on="date", how="inner")
+            # 溢价率：东财历史收盘值优先；缺失（如盘中当天）用当前转股价计算
+            b["prem"] = (b["close"] / (100 / r["conv_price"] * b["s_close"]) - 1) * 100
+            try:
+                em = premium_hist(r["code"])
+                b["prem"] = b["date"].map(em).fillna(b["prem"])
+            except Exception as e:
+                print("溢价率历史失败", r["code"], e)
+            b.loc[b.index[-1], "prem"] = r["premium"]
+            for m in (5, 10, 20):
+                b[f"ma{m}"] = b["prem"].rolling(m).mean()
+            b["gap"] = (b["close"] / b["close"].shift(1) - b["s_close"] / b["s_close"].shift(1)) * 100
+            b["open_ret"] = (b["open"] / b["close"].shift(1) - 1) * 100
+            b["prev_gap"] = b["gap"].shift(1)
+            b = b.tail(n_show)
+            col = lambda c, d=3: [None if pd.isna(v) else round(float(v), d) for v in b[c]]
+            out[r["code"]] = dict(
+                name=r["name"], sname=r["sname"], scode=r["scode"], dates=[x[5:] for x in b["date"]],
+                cb=[[o, c, lo, h] for o, c, lo, h in zip(col("open"), col("close"), col("low"), col("high"))],
+                st=[[o, c, lo, h] for o, c, lo, h in zip(col("s_open"), col("s_close"), col("s_low"), col("s_high"))],
+                cb_amt=col("amt"), cb_turn=col("turn", 1), st_amt=col("s_amt"), st_turn=col("s_turn", 2),
+                prem=col("prem", 2), ma5=col("ma5", 2), ma10=col("ma10", 2), ma20=col("ma20", 2),
+                open_ret=col("open_ret", 2), gap=col("gap", 1), prev_gap=col("prev_gap", 1))
+        except Exception as e:
+            print("图表数据失败", r["code"], r["name"], e)
+    return out
 
 
 # ---------------------------------------------------------------- 规则
@@ -211,6 +278,62 @@ def notify(title: str, text: str, html_body: str):
 
 
 # ---------------------------------------------------------------- 页面
+CHART_JS = r"""
+var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
+function hide(){document.getElementById('ov').style.display='none';}
+function show(code){
+  document.getElementById('ov').style.display='block';
+  var go=function(){draw(code);};
+  if(DATA) return go();
+  fetch('charts.json?v='+GEN).then(function(r){return r.json();}).then(function(j){DATA=j;go();})
+   .catch(function(){document.getElementById('ovt').textContent='图表数据加载失败';});
+}
+function draw(code){
+  var d=DATA[code];
+  if(!d){document.getElementById('ovt').textContent=code+' 暂无图表数据';if(CH)CH.clear();return;}
+  document.getElementById('ovt').textContent=d.name+' '+code+' / '+d.sname+' '+d.scode;
+  if(!CH) CH=echarts.init(document.getElementById('cht'));
+  var n=d.dates.length, idx=[0,1,2,3,4,5];
+  var H=[[48,150],[220,110],[365,230],[630,230],[895,95],[1010,95]];
+  var tl=['转股溢价率%(紫) / MA5(橙) MA10(蓝) MA20(灰)','开盘涨跌%（顶部=当日gap）',d.name+' 日K',d.sname+' 日K',
+          d.name+' 成交额(亿) / 换手%',d.sname+' 成交额(亿) / 换手%'];
+  var grid=H.map(function(h){return {left:46,right:44,top:h[0],height:h[1]};});
+  var title=H.map(function(h,i){return {text:tl[i],top:i?h[0]-20:0,left:46,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}};});
+  var xAxis=idx.map(function(i){return {type:'category',gridIndex:i,data:d.dates,boundaryGap:true,
+     position:i?'bottom':'top',axisLabel:{show:i===0,fontSize:10},axisTick:{show:i===0}};});
+  var ya=function(g,o){return Object.assign({type:'value',gridIndex:g,scale:true,splitNumber:3,axisLabel:{fontSize:10},splitLine:{lineStyle:{color:'#eee'}}},o||{});};
+  var orv=d.open_ret.filter(function(v){return v!==null;});
+  var top=Math.max.apply(null,orv.concat([1])), bot=Math.min.apply(null,orv.concat([0]));
+  var yAxis=[ya(0),ya(1,{scale:false,max:top*1.45+0.5,min:bot*1.3-0.5,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(0);}}}),
+     ya(2),ya(3),ya(4,{scale:false}),ya(4,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}}),
+     ya(5,{scale:false}),ya(5,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}})];
+  var upc=function(k){return d[k].map(function(c){return c[1]>=c[0];});};
+  var cu=upc('cb'), su=upc('st');
+  var line=function(nm,arr,c,dash,y){return {name:nm,type:'line',xAxisIndex:y===undefined?0:y,yAxisIndex:y===undefined?0:y,data:arr,
+     symbol:dash?'none':'circle',symbolSize:3,lineStyle:{width:dash?1:1.6,type:dash?'dashed':'solid',color:c},itemStyle:{color:c}};};
+  var cdl=function(nm,arr,g){return {name:nm,type:'candlestick',xAxisIndex:g,yAxisIndex:g,data:arr,
+     itemStyle:{color:'#fff',color0:DN,borderColor:UP,borderColor0:DN}};};
+  var vol=function(arr,ups,g,y){return {name:'成交额',type:'bar',xAxisIndex:g,yAxisIndex:y,barWidth:'60%',
+     data:arr.map(function(v,i){return {value:v,itemStyle:{color:ups[i]?UP:DN,opacity:0.55}};})};};
+  var turn=function(arr,g,y){return {name:'换手%',type:'line',xAxisIndex:g,yAxisIndex:y,data:arr,symbolSize:3,
+     lineStyle:{width:1.2,color:'#1f77b4'},itemStyle:{color:'#1f77b4'}};};
+  var series=[line('溢价率',d.prem,'#9467bd'),line('MA5',d.ma5,'#ff7f0e',1),line('MA10',d.ma10,'#1f77b4',1),line('MA20',d.ma20,'#7f7f7f',1),
+    {name:'开盘涨跌',type:'bar',xAxisIndex:1,yAxisIndex:1,barWidth:'60%',data:d.open_ret.map(function(v,i){
+       return {value:v,itemStyle:{color:v>=0?UP:DN,borderColor:d.prev_gap[i]>0?'#000':'rgba(0,0,0,0)',borderWidth:1.2}};})},
+    {name:'gap',type:'scatter',xAxisIndex:1,yAxisIndex:1,symbolSize:0,silent:true,tooltip:{show:false},
+     data:d.gap.map(function(v,i){return v===null?null:{value:[i,top*1.2+0.3],label:{show:true,fontSize:9,
+       color:v>0?UP:DN,formatter:(v>0?'+':'')+v.toFixed(0)}};}).filter(function(x){return x;})},
+    cdl(d.name,d.cb,2),cdl(d.sname,d.st,3),
+    vol(d.cb_amt,cu,4,4),turn(d.cb_turn,4,5),vol(d.st_amt,su,5,6),turn(d.st_turn,5,7)];
+  CH.setOption({animation:false,title:title,grid:grid,xAxis:xAxis,yAxis:yAxis,series:series,
+    tooltip:{trigger:'axis',axisPointer:{type:'cross'},confine:true,textStyle:{fontSize:11}},
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    dataZoom:[{type:'inside',xAxisIndex:idx,startValue:Math.max(0,n-30),endValue:n-1}]},true);
+  CH.resize();
+}
+"""
+
+
 def pct(x, d=2):
     return "" if pd.isna(x) else f"{x * 100:+.{d}f}%"
 
@@ -222,17 +345,17 @@ def num(x, fmt="{:.1f}"):
 def render(t: pd.DataFrame, date: str, qtime: str, mode: str):
     picks = t[t["pick"]]
     cards = "".join(
-        f"<div class='card pick'><b>{html.escape(r['name'])}</b> {r['code']}<br>"
+        f"<div class='card pick' onclick=\"show('{r['code']}')\"><b>{html.escape(r['name'])}</b> {r['code']}　<span class='lk'>复盘图 ›</span><br>"
         f"现价 {r['price']:.3f}　成交 {r['amount'] / 1e8:.1f}亿（第 {int(r['rank'])}）<br>"
         f"转债 {pct(r['r_cb'])} / 正股 {pct(r['r_stk'])} → gap {pct(r['gap'])}<br>"
         f"溢价率 {r['premium']:.1f}% / MA5 {num(r['prem_ma5'])}%</div>" for _, r in picks.iterrows()
     ) or "<div class='card'>暂无符合条件的转债</div>"
     flag = lambda b: "✅" if b else "·"
     rows = "".join(
-        f"<tr class='{'hl' if r['pick'] else ''}'><td>{int(r['rank'])}</td><td>{html.escape(r['name'])}</td>"
+        f"<tr class='{'hl' if r['pick'] else ''}' onclick=\"show('{r['code']}')\"><td>{int(r['rank'])}</td><td class='lk'>{html.escape(r['name'])}</td>"
         f"<td>{r['amount'] / 1e8:.1f}</td><td>{pct(r['gap'], 1)}</td><td>{r['premium']:.0f}/{num(r['prem_ma5'], '{:.0f}')}</td>"
         f"<td>{int(r['top_days'])}</td><td>{flag(r['ok_rank'])}{flag(r['ok_gap'])}{flag(r['ok_prem'])}</td></tr>"
-        for _, r in t.head(15).iterrows())
+        for _, r in t.head(TOP).iterrows())
     done = load_picks().dropna(subset=["ret"])
     hist_rows, summary = "", "暂无已结算记录"
     if len(done):
@@ -251,17 +374,25 @@ h1{{font-size:20px;margin:4px 0}}h3{{margin:16px 0 6px}}.sub{{color:#666;font-si
 .card{{background:#fff;border-radius:10px;padding:12px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.08);line-height:1.6}}
 .pick{{border-left:5px solid #d62728}}table{{width:100%;border-collapse:collapse;background:#fff;font-size:13px}}
 td,th{{padding:5px 3px;border-bottom:1px solid #eee;text-align:center}}tr.hl{{background:#fff3f3}}
-.up{{color:#d62728}}.dn{{color:#2ca02c}}</style></head><body>
+.up{{color:#d62728}}.dn{{color:#2ca02c}}.lk{{color:#1565c0}}tr[onclick],.card[onclick]{{cursor:pointer}}
+#ov{{display:none;position:fixed;inset:0;background:#fff;z-index:9;overflow-y:auto}}
+#ovh{{position:sticky;top:0;background:#fff;padding:8px 12px;border-bottom:1px solid #ddd;display:flex;justify-content:space-between;align-items:center;z-index:2}}
+#ovh button{{font-size:16px;padding:4px 14px}}#cht{{width:100%;height:1120px}}#note{{font-size:12px;color:#666;padding:0 12px}}</style></head><body>
 <h1>转债隔夜信号　{date}</h1>
 <div class="sub">{stage}｜行情 {qtime[8:10]}:{qtime[10:12]}｜生成 {dt.datetime.now(TZ):%H:%M}</div>
 <h3>今日入选（收盘买入，次日开盘卖出）</h3>{cards}
-<h3>成交额前 15</h3><table><tr><th>名次</th><th>名称</th><th>成交亿</th><th>gap</th><th>溢价/MA5</th><th>近3日前10</th><th>热·gap·溢价</th></tr>{rows}</table>
+<h3>成交额前 10 <span class="sub">（点击看复盘图）</span></h3><table><tr><th>名次</th><th>名称</th><th>成交亿</th><th>gap</th><th>溢价/MA5</th><th>近3日前10</th><th>热·gap·溢价</th></tr>{rows}</table>
 <h3>近期结算</h3><div class="sub">{summary}</div>
 <table><tr><th>日期</th><th>名称</th><th>买入</th><th>次日开盘</th><th>隔夜</th></tr>{hist_rows}</table>
 <details><summary>规则说明</summary><div class="card">1. 当日成交额前 10，且近 3 个交易日至少 2 天在前 10<br>
 2. 转债当日涨幅 &gt; 正股当日涨幅（gap&gt;0）<br>3. 转股溢价率 &gt; 5 日均线<br>
 4. 按成交额最多取 3 只，收盘买入、次日开盘全部卖出<br>
 回测 2026 样本外：年化 +59%，夏普 2.88，最大回撤 −3.7%；单笔胜率约 51%，靠多笔累积，单次不保证盈利。</div></details>
+<div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
+<div id="note">双指缩放/左右拖动；柱=当日开盘相对前一日收盘，黑框=前一日转债强于正股，顶部数字=当日转债涨跌−正股涨跌(%)；换手率按当前剩余规模/流通股本推算</div>
+<div id="cht"></div></div>
+<script src="echarts.min.js"></script><script>{CHART_JS}
+var GEN="{dt.datetime.now(TZ):%Y%m%d%H%M}";</script>
 </body></html>"""
     with open(PAGE, "w", encoding="utf-8") as f:
         f.write(page)
@@ -295,6 +426,10 @@ def main() -> int:
         settle_and_record(t, date)
         save_history(today, date)
     render(t, date, qtime, mode)
+    charts = chart_data(t)
+    print(f"复盘图数据 {len(charts)}/{min(TOP, len(t))} 只")
+    with open(CHARTS, "w", encoding="utf-8") as f:
+        json.dump(charts, f, ensure_ascii=False, separators=(",", ":"))
 
     if not a.no_notify:
         sig = "|".join(picks["code"])
