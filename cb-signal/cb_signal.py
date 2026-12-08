@@ -130,6 +130,9 @@ def snapshot() -> pd.DataFrame:
 COST = 0.0004
 PRIOR = dict(p=0.521, win=0.0162, loss=0.0096, n=30)   # n=先验权重（相当于 30 笔）
 MAX_POS = 1 / 3                                          # 单只上限：策略资金的 1/3
+# 强信号加仓：gap>6% 的入选每笔 +89bp(训练)/+112bp(2026)，分年全正；单只上限放大到 50%
+# 回测（剔除强赎区 + 强信号 50%）：年化 59%→79%，夏普 3.37→3.41，回撤 −4.1%→−5.1%，卡玛 15.5（现行 10.6）
+GAP_STRONG, GAP_BOOST = 0.06, 1.5
 
 
 def sizing(r: pd.Series) -> dict:
@@ -223,14 +226,51 @@ def load_hist() -> pd.DataFrame:
     return pd.DataFrame(columns=["date", "code", "amount", "premium"])
 
 
+def redeem_risk(today: pd.DataFrame, date: str) -> pd.Series:
+    """集思录强赎状态 → 与策略不兼容/有突发风险的原因（空串 = 正常）
+    回测：入选落在强赎触发区（近30日已满足10~14天）的每笔 −36bp，剔除后再取前 10，卡玛 10.6 → 14.5"""
+    reason = pd.Series("", index=today.index)
+    try:
+        r = requests.post("https://www.jisilu.cn/data/cbnew/redeem_list/", params={"___jsl": "LST___t=1"},
+                          json={"rp": "50"}, timeout=20,
+                          headers={**UA, "X-Requested-With": "XMLHttpRequest", "Referer": "https://www.jisilu.cn/data/cbnew/"})
+        info = {x["cell"]["bond_id"]: x["cell"] for x in r.json()["rows"]}
+    except Exception as e:
+        print("集思录强赎数据获取失败，本次不做强赎过滤：", e)
+        today.attrs["redeem_ok"] = False
+        return reason
+    today.attrs["redeem_ok"] = True
+    limit = pd.Timestamp(date) + pd.Timedelta(days=30)
+    for i, code in today["code"].items():
+        c = info.get(code)
+        if not c:
+            continue
+        icon, real, need = c.get("redeem_icon") or "", c.get("redeem_real_days") or 0, c.get("redeem_count_days") or 15
+        if icon == "R":
+            reason[i] = "已公告强赎"
+        elif c.get("delist_dt") and pd.Timestamp(c["delist_dt"]) <= limit:
+            reason[i] = f"{c['delist_dt'][5:]} 最后交易"
+        elif icon != "G" and real >= need - 5:
+            reason[i] = f"强赎计数 {real}/{need}，可能随时公告"
+    return reason
+
+
 def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
     h = load_hist()
     h = h[h["date"] < date].copy()
     days = sorted(h["date"].unique())
+    t = today.copy()
+    if "risk" not in t:
+        t["risk"] = ""
+    pool = t["risk"] == ""
+    bad = set(t.loc[~pool, "code"])
+    # 先剔除不兼容/有强赎风险的转债，再按成交额排名（历史排名同样剔除这些代码）
+    h = h[~h["code"].isin(bad)]
     h["rank"] = h.groupby("date")["amount"].rank(ascending=False, method="first")
+    t["rank_all"] = t["rank"]
+    t["rank"] = t["amount"].where(pool).rank(ascending=False, method="first")
     top_prev = h[h["date"].isin(days[-2:]) & (h["rank"] <= TOP)].groupby("code").size()
     prem4 = h[h["date"].isin(days[-4:])].groupby("code")["premium"].agg(["sum", "count"])
-    t = today.copy()
     t["top_prev"] = t["code"].map(top_prev).fillna(0)
     t["top_days"] = t["top_prev"] + (t["rank"] <= TOP)
     t["prem4_sum"] = t["code"].map(prem4["sum"])
@@ -246,7 +286,8 @@ def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
     sel = t[cand].sort_values("amount", ascending=False).head(N_PICK).index
     t["pick"] = t.index.isin(sel)
     t.attrs["hist_days"] = days
-    return t.sort_values("rank")
+    t.attrs["excluded"] = t[~pool & (t["rank_all"] <= 2 * TOP)].sort_values("rank_all")
+    return t[pool].sort_values("rank")
 
 
 # ---------------------------------------------------------------- 状态
@@ -264,10 +305,10 @@ def load_picks() -> pd.DataFrame:
     return pd.DataFrame(columns=["date", "code", "name", "close", "next_open", "ret"])
 
 
-def settle_and_record(t: pd.DataFrame, date: str):
+def settle_and_record(t: pd.DataFrame, date: str, today: pd.DataFrame = None):
     """用今日开盘价结算上一交易日入选，并记录今日收盘入选"""
     p = load_picks()
-    openp = t.set_index("code")["open"]
+    openp = (t if today is None else today).set_index("code")["open"]
     for i in p[p["next_open"].isna() & (p["date"] < date)].index:
         c = p.at[i, "code"]
         if c in openp.index and openp[c] > 0:
@@ -390,7 +431,7 @@ APP_CSS = """
 .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
 .del{color:#c0c4cc;cursor:pointer;font-size:16px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
-.chip.ok{background:#e8f0fe;color:#1a56c4}.up{color:#e53935}.dn{color:#1b9e3e}
+.chip.ok{background:#e8f0fe;color:#1a56c4}.chip.warn{background:#fff4e5;color:#c25e00}.row.ex{cursor:default;opacity:.85}.up{color:#e53935}.dn{color:#1b9e3e}
 .row{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f1f3;cursor:pointer}.row:last-child{border-bottom:0}
 .row.sel{background:#fff6f6}.rk{width:22px;height:22px;border-radius:50%;background:#eef0f4;color:#5f6670;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;margin-right:10px}
 .row.sel .rk{background:#e53935;color:#fff}.mid{flex:1;min-width:0}.mid .nm{font-weight:600}.mid .chips{margin-top:4px}
@@ -441,7 +482,7 @@ function card(r,qd,inList){
     '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
     '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
     '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
-    '<div class="pos"><span>推荐仓位</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*100)+'%'))+'</b></div></div>'+
+    '<div class="pos"><span>推荐仓位'+(r.gap>D.gs?'·强':'')+'</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*(r.gap>D.gs?D.gb:1)*100)+'%'))+'</b></div></div>'+
     '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span>'+
     (r.pick||s.pos==null?'':'（若入选仓位 '+Math.round(s.pos*100)+'%）')+'</div>'+
@@ -560,6 +601,8 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
     charts = charts or {}
     picks = t[t["pick"]]
     h = load_hist().dropna(subset=["amount", "premium"])
+    ex = t.attrs.get("excluded", pd.DataFrame(columns=["code", "name", "risk", "amount", "rank_all"]))
+    h = h[~h["code"].isin(set(ex["code"]))]
     h["hrank"] = h.groupby("date")["amount"].rank(ascending=False, method="first")
     h = h[h["date"].isin(sorted(h["date"].unique())[-5:])].sort_values("date")
     ph = {c: [[d, round(p, 3), int(k)] for d, p, k in zip(g["date"], g["premium"], g["hrank"])]
@@ -571,7 +614,16 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
                          premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
                          stat=charts.get(r["code"], {}).get("stat")))
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=TOP, npick=N_PICK,
-                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, rows=rows)
+                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST, rows=rows)
+    if t.attrs.get("redeem_ok") is False:
+        excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
+    elif len(ex):
+        excl = "<div class='box'>" + "".join(
+            f"<div class='row ex'><div class='rk'>{int(r['rank_all'])}</div><div class='mid'><div class='nm'>{html.escape(r['name'])} "
+            f"<span class='cd'>{r['code']}</span></div><div class='chips'><span class='chip warn'>{html.escape(r['risk'])}</span></div></div>"
+            f"<div class='rt'><div class='a'>{r['amount'] / 1e8:.1f}亿</div></div></div>" for _, r in ex.iterrows()) + "</div>"
+    else:
+        excl = "<div class='empty'>成交前 20 中无强赎/临近到期风险</div>"
 
     done = load_picks().dropna(subset=["ret"])
     stat, hist_rows = "<div class='empty'>暂无</div>", ""
@@ -592,12 +644,14 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <div class="hd"><h1>转债隔夜信号</h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选 <small>收盘买入 · 次日开盘卖出</small></div><div id="picks"></div>
-<div class="sec">成交额前 10 <small>点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>策略全部入选的自动记录</summary><div class="in" style="padding:0">{stat}{hist_rows}</div></details>
 <div class="sec">说明</div>
 <details><summary>选债规则</summary><div class="in">
-1. <b>热</b>：当日成交额全市场前 10，且近 3 个交易日（含当日）至少 2 天在前 10<br>
+0. <b>先剔除</b>：已公告强赎、强赎计数离触发 ≤5 天且未公告不强赎、30 天内最后交易的转债，不参与排名（数据：集思录）。回测入选落在强赎触发区的每笔 −36bp，剔除后卡玛 10.6→14.5<br>
+1. <b>热</b>：剔除后成交额前 10，且近 3 个交易日（含当日）至少 2 天在前 10<br>
 2. <b>强</b>：转债当日涨幅 &gt; 正股当日涨幅（gap &gt; 0）<br>
 3. <b>溢价抬升</b>：转股溢价率 &gt; 5 日均线<br>
 4. 三条都满足，按成交额最多取 3 只，<b>收盘买入，次日开盘全部卖出</b>（持有到次日收盘回测为负）<br>
@@ -611,13 +665,14 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <b>胜率 / 盈亏比</b>：上面单债样本少（20~30 次）噪声大，所以向全策略回测（1389 笔：胜率 52%，盈亏比 1.69）收缩，相当于把全策略当作 30 笔先验样本混合<br>
 <b>盈亏比</b> = 平均盈利 ÷ 平均亏损<br>
 <b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.24)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −4.7%，3 只全满即满仓<br>
+<b>推荐仓位·强</b>：当日 gap&gt;6% 的强信号，上面的仓位 ×1.5（单只上限 50%）。回测 gap&gt;6% 的入选每笔 +89bp（2023-25）/ +112bp（2026），分年全正<br>
 <b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 <b>页面实时</b>：打开页面即从腾讯行情拉取最新价，交易时段每 15 秒刷新，并在浏览器里重新计算排名、条件和入选（左上角绿点闪烁 = 实时）<br>
 <b>定时任务</b>：交易日 14:25 / 14:40 / 14:50 选债并推送，15:20 记录收盘、结算隔夜收益；GitHub 定时常延迟 5–30 分钟<br>
 实时计算的候选范围是定时快照时成交额前 20；复盘图数据随定时任务更新<br>
 数据：东方财富（转股价、溢价率历史）、腾讯（行情、日K）</div></details>
-<details><summary>风险提示</summary><div class="in">未过滤强赎公告，买入前请自行确认；高价高溢价转债波动大；回测不代表未来收益，仅供研究参考。</div></details>
+<details><summary>风险提示</summary><div class="in">强赎过滤依赖集思录数据，盘后突发公告（强赎、下修、正股停牌、立案等）仍可能出现；溢价率 &lt;10% 的低溢价债单笔大亏较多（回测每笔仅 +18bp），可自行减半；高价高溢价转债波动大；回测不代表未来收益，仅供研究参考。</div></details>
 </div>
 <div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
 <div id="cht"></div>
@@ -653,14 +708,18 @@ def main() -> int:
     if date != now.strftime("%Y-%m-%d") and not a.force:
         print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过")
         return 0
+    today["risk"] = redeem_risk(today, date)
     t = evaluate(today, date)
+    ex = t.attrs["excluded"]
+    if len(ex):
+        print("已排除：", [f"{n}({w})" for n, w in zip(ex["name"], ex["risk"])])
     if len(t.attrs["hist_days"]) < 4:
         print("警告：历史快照不足 4 天，溢价率均线无法计算")
     picks = t[t["pick"]]
     print(f"{date} 行情 {qtime} 模式={mode} 入选：{picks['name'].tolist()}")
 
     if mode == "close":
-        settle_and_record(t, date)
+        settle_and_record(t, date, today)
         save_history(today, date)
     charts = chart_data(t)
     print(f"复盘图数据 {len(charts)}/{min(2 * TOP, len(t))} 只")
@@ -679,9 +738,9 @@ def main() -> int:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
             if len(picks):
-                pos = lambda c: (charts.get(c, {}).get("stat") or {}).get("pos")
-                lines = [f"{r['name']} {r['price']:.2f}　仓位 {pos(r['code']) * 100:.0f}%　gap {pct(r['gap'], 1)}"
-                         if pos(r["code"]) else f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}"
+                pos = lambda r: ((charts.get(r["code"], {}).get("stat") or {}).get("pos") or 0) * (GAP_BOOST if r["gap"] > GAP_STRONG else 1)
+                lines = [f"{r['name']} {r['price']:.2f}　仓位 {pos(r) * 100:.0f}%　gap {pct(r['gap'], 1)}"
+                         if pos(r) else f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}"
                          for _, r in picks.iterrows()]
                 title = f"转债隔夜 {date[5:]} {hhmm}：{len(picks)} 只{tag}"
             else:
