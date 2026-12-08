@@ -125,6 +125,31 @@ def snapshot() -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- 复盘图数据（页面点击候选显示）
+# 主规则 2023-01~2026-12 全部 1389 笔（扣 6bp）：胜率 50.9%，均盈 +1.64%，均亏 −0.96%，盈亏比 1.71，凯利 0.22
+# 单笔最差 −7.6%，1% 分位 −4.8%（an_cb_stable_search.py / trades_main_rule.csv）
+COST = 0.0006
+PRIOR = dict(p=0.509, win=0.0164, loss=0.0096, n=30)   # n=先验权重（相当于 30 笔）
+MAX_POS = 1 / 3                                          # 单只上限：策略资金的 1/3
+
+
+def sizing(r: pd.Series) -> dict:
+    """该债同类信号次日开盘净收益 r → 胜率/盈亏比；向全策略先验收缩后用凯利定仓位"""
+    r = r.dropna()
+    n, w, l = len(r), r[r > 0], r[r <= 0]
+    k = PRIOR["n"]
+    p = (len(w) + k * PRIOR["p"]) / (n + k)
+    aw = (w.sum() + k * PRIOR["p"] * PRIOR["win"]) / (len(w) + k * PRIOR["p"])
+    al = (-l.sum() + k * (1 - PRIOR["p"]) * PRIOR["loss"]) / (len(l) + k * (1 - PRIOR["p"]))
+    b = aw / al
+    kelly = p - (1 - p) / b
+    k0 = PRIOR["p"] - (1 - PRIOR["p"]) / (PRIOR["win"] / PRIOR["loss"])
+    # 凯利相对全策略水平：≥0.8 满配 1/3，>0 按比例，≤0 只试仓 1/12
+    ratio = kelly / k0
+    pos = MAX_POS if ratio >= 0.8 else (MAX_POS * max(ratio, 0.25) if ratio > 0 else MAX_POS / 4)
+    rd = lambda x, d=4: None if pd.isna(x) else round(float(x), d)
+    return dict(n=n, win=rd(len(w) / n if n else float("nan"), 3), avg=rd(r.mean() * 100 if n else float("nan"), 3),
+                b_raw=rd(w.mean() / -l.mean() if len(w) and len(l) and l.mean() < 0 else float("nan"), 2),
+                p=rd(p, 3), b=rd(b, 2), kelly=rd(kelly, 3), pos=rd(pos, 3))
 def kline(sym: str, n: int) -> pd.DataFrame:
     j = get_json(f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{n},")
     d = j["data"][sym]
@@ -175,10 +200,9 @@ def chart_data(t: pd.DataFrame, n_show=60) -> dict:
             b["prev_gap"] = b["gap"].shift(1)
             b = b.tail(n_show)
             # 同类信号（gap>0 且溢价>MA5，不含上榜条件）在近 n_show 日内的次日开盘表现
-            nxt = b["open_ret"].shift(-1)
+            nxt = b["open_ret"].shift(-1) - COST * 100
             sig = (b["gap"] > 0) & (b["prem"] > b["ma5"]) & nxt.notna()
-            stat = dict(n=int(sig.sum()), win=round(float((nxt[sig] > 0).mean()), 3) if sig.any() else None,
-                        avg=round(float(nxt[sig].mean()), 3) if sig.any() else None)
+            stat = sizing(nxt[sig] / 100)
             col = lambda c, d=3: [None if pd.isna(v) else round(float(v), d) for v in b[c]]
             out[r["code"]] = dict(
                 name=r["name"], sname=r["sname"], scode=r["scode"], dates=[x[5:] for x in b["date"]],
@@ -357,8 +381,9 @@ APP_CSS = """
 .go{margin-left:auto;color:#2a5298;font-size:13px;cursor:pointer;padding:2px 0 2px 10px}.pk .p{margin:6px 0 8px;display:flex;align-items:baseline;gap:10px}
 .pk .px{font-size:22px;font-weight:600}.pk .am{margin-left:auto;color:#8a8f99;font-size:12px}
 .empty{background:#fff;border-radius:12px;padding:18px;text-align:center;color:#8a8f99}
-.kv{display:flex;gap:6px;margin:10px 0}.kv div{flex:1;background:#f7f8fa;border-radius:8px;padding:6px 8px;white-space:nowrap}.kv div:last-child{flex:2.4}
-.kv span{display:block;font-size:11px;color:#8a8f99}.kv b{font-size:13px;font-weight:600}.kv b span{display:inline;font-size:13px}
+.kv{display:flex;gap:6px;margin:10px 0 6px}.kv div{flex:1;background:#f7f8fa;border-radius:8px;padding:6px 8px;white-space:nowrap;text-align:center}
+.kv div.pos{background:#fff1f0}.kv div.pos b{color:#e53935}.note{font-size:12px;color:#8a8f99;margin-bottom:8px}
+.kv span{display:block;font-size:11px;color:#8a8f99}.kv b{font-size:15px;font-weight:600}
 .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
 .del{color:#c0c4cc;cursor:pointer;font-size:16px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
@@ -409,13 +434,16 @@ function draw(qdate,label){
   var rs=evalRows(qdate),picks=rs.filter(function(r){return r.pick;});
   var qd=qdate;
   document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){
-    var s=r.stat,on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
-    var st=s&&s.n?(s.n+'次 胜'+Math.round(s.win*100)+'% 均<span class="'+cl(s.avg)+'">'+(s.avg>0?'+':'')+s.avg.toFixed(2)+'%</span>'):'无';
+    var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
+    var f=function(v,d){return v==null?'-':v.toFixed(d);};
     return '<div class="pk"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
       '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
       '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
-      '<div><span>卖出</span><b>明日开盘</b></div>'+
-      '<div><span>同类信号近60日 · 次日开盘</span><b>'+st+'</b></div></div>'+
+      '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
+      '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
+      '<div class="pos"><span>推荐仓位</span><b>'+(s.pos==null?'-':Math.round(s.pos*100)+'%')+'</b></div></div>'+
+      '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+      ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
       '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">已按策略收盘买入，记入我的结算</label></div>';
   }).join(''):'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
@@ -569,7 +597,10 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
 <b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
 蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = 入选<br>
-<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率和平均涨幅<br>
+<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率、盈亏比、平均净收益（扣 6bp）<br>
+<b>胜率 / 盈亏比</b>：上面单债样本少（20~30 次）噪声大，所以向全策略回测（1389 笔：胜率 51%，盈亏比 1.71）收缩，相当于把全策略当作 30 笔先验样本混合<br>
+<b>盈亏比</b> = 平均盈利 ÷ 平均亏损<br>
+<b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.22)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −4.8%，3 只全满即满仓<br>
 <b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 <b>页面实时</b>：打开页面即从腾讯行情拉取最新价，交易时段每 15 秒刷新，并在浏览器里重新计算排名、条件和入选（左上角绿点闪烁 = 实时）<br>
@@ -637,12 +668,14 @@ def main() -> int:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
             if len(picks):
-                lines = [f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}　成交 {r['amount'] / 1e8:.0f}亿"
+                pos = lambda c: (charts.get(c, {}).get("stat") or {}).get("pos")
+                lines = [f"{r['name']} {r['price']:.2f}　仓位 {pos(r['code']) * 100:.0f}%　gap {pct(r['gap'], 1)}"
+                         if pos(r["code"]) else f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}"
                          for _, r in picks.iterrows()]
                 title = f"转债隔夜 {date[5:]} {hhmm}：{len(picks)} 只{tag}"
             else:
                 lines, title = ["今日暂无符合条件的转债"], f"转债隔夜 {date[5:]} {hhmm}：无{tag}"
-            text = "\n".join(lines) + "\n收盘前再确认；收盘买入，明早开盘卖出"
+            text = "\n".join(lines) + "\n仓位占策略资金；收盘前再确认；收盘买入，明早开盘卖出"
             notify(title, text, "<br>".join(lines) + f"<br><a href='{PAGE_URL}'>打开页面</a>")
             with open(NOTIFIED, "w", encoding="utf-8") as f:
                 json.dump({"date": date, "sig": sig}, f)
