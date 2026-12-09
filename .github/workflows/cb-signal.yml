@@ -2,7 +2,7 @@ name: cb-signal
 
 # 可转债热门债隔夜信号（cb-signal/cb_signal.py）
 # 北京时间 14:25 / 14:40 / 14:50 盘中选债并推送；15:20 收盘记录快照、结算隔夜收益
-# GitHub 定时任务常有 5~30 分钟延迟，所以盘中排了 3 次；同样的入选不会重复推送
+# GitHub 定时任务常有 5~30 分钟延迟甚至不触发；主力触发改为外部 cron-job.org 调用 workflow_dispatch（见 cb-signal/README.md），这里的定时作为备份
 # 手机打开仓库 → Actions → cb-signal → Run workflow 可随时手动触发
 on:
   schedule:
@@ -10,7 +10,6 @@ on:
     - cron: '40 6 * * 1-5'
     - cron: '50 6 * * 1-5'
     - cron: '20 7 * * 1-5'
-    - cron: '*/5 14,15 * * *'   # TEMP 测试定时触发，验证后删除
   workflow_dispatch: {}
 
 permissions:

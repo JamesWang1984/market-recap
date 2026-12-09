@@ -6,6 +6,15 @@
 - 我的结算：入选卡片勾选「已按策略收盘买入」后，按当日收盘价买、次日开盘价卖自动结算（腾讯日K），记录保存在本机浏览器 localStorage。
 - 手动触发：仓库 → Actions → cb-signal → Run workflow。
 
+## 定时触发（cron-job.org）
+GitHub 自带定时不可靠（2026-12-09 实测一次未触发），改由 cron-job.org 按时调用 GitHub 接口触发：
+- URL：`https://api.github.com/repos/JamesWang1984/market-recap/actions/workflows/cb-signal.yml/dispatches`，方法 POST
+- 请求头：`Accept: application/vnd.github+json`、`Authorization: Bearer <令牌>`、`X-GitHub-Api-Version: 2022-11-28`、`Content-Type: application/json`
+- 请求体：`{"ref":"main"}`，成功返回 204
+- 时间（时区 Asia/Shanghai，周一~周五）：任务1 14:25/14:40/14:50；任务2 15:20
+- 令牌：GitHub fine-grained token，只授权 market-recap，Repository permissions → Actions: Read and write；到期前需续期
+- 节假日也会触发，程序检测到非交易日会自动跳过
+
 ## 推送
 | 渠道 | 设置方法 |
 |---|---|
