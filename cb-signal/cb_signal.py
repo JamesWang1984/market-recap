@@ -132,7 +132,7 @@ PRIOR = dict(p=0.517, win=0.0139, loss=0.0087, n=30)   # n=先验权重（相当
 LIMIT_UP = 0.195                                         # 转债涨幅 ≥19.5% 视为涨停（±20% 限制），收盘买不进
 MAX_POS = 1 / 3                                          # 单只上限：策略资金的 1/3
 # 强信号加仓：gap>6% 的可成交入选每笔 +49bp，分年 +27/+50/+98/+64bp 全正；单只上限放大到 50%
-# 回测（剔除强赎区与涨停）：年化 40%→48%，夏普 2.76→2.82，回撤 −4.0%→−4.5%
+# 回测（剔除强赎区与涨停，合计封顶 100%）：年化 40%→43%，夏普 2.76→2.79，回撤 −4.0%→−4.4%
 GAP_STRONG, GAP_BOOST = 0.06, 1.5
 
 
@@ -449,7 +449,7 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 """
 
 APP_JS = r"""
-var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null,LASTQ=null;
+var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null,LASTQ=null,SCALE=1;
 var TR=JSON.parse(localStorage.getItem('cbTrades')||'[]'),KL={};
 function pc(x,d){if(x==null||isNaN(x))return '-';return (x>0?'+':'')+(x*100).toFixed(d==null?2:d)+'%';}
 function cl(x){return x>0?'up':(x<0?'dn':'');}
@@ -485,7 +485,7 @@ function card(r,qd,inList){
     '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
     '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
     '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
-    '<div class="pos"><span>推荐仓位'+(r.gap>D.gs?'·强':'')+'</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*(r.gap>D.gs?D.gb:1)*100)+'%'))+'</b></div></div>'+
+    '<div class="pos"><span>推荐仓位'+(r.gap>D.gs?'·强':'')+'</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*(r.gap>D.gs?D.gb:1)*SCALE*100)+'%'))+'</b></div></div>'+
     '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span>'+
     (r.pick||s.pos==null?'':'（若入选仓位 '+Math.round(s.pos*100)+'%）')+'</div>'+
@@ -497,6 +497,9 @@ function draw(qdate,label){
   LASTQ=[qdate,label];
   var rs=evalRows(qdate),picks=rs.filter(function(r){return r.pick;});
   var qd=qdate;
+  var raw=function(r){var s=r.stat||{};return s.pos==null?0:s.pos*(r.gap>D.gs?D.gb:1);};
+  var tot=picks.reduce(function(a,r){return a+raw(r);},0);
+  SCALE=tot>1?1/tot:1;
   document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){return card(r,qd,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
@@ -658,7 +661,7 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 2. <b>强</b>：转债当日涨幅 &gt; 正股当日涨幅（gap &gt; 0）<br>
 3. <b>溢价抬升</b>：转股溢价率 &gt; 5 日均线<br>
 4. 三条都满足，按成交额最多取 3 只，<b>收盘买入，次日开盘全部卖出</b>（持有到次日收盘回测为负）<br>
-回测（2023-01~2026-12，扣 4bp，含强赎过滤与强信号加仓，收盘涨停的买不进、由下一只补位）：年化约 48%，夏普 2.82，最大回撤 −4.5%；2026 样本外年化 57%，回撤 −3.6%。单笔胜率约 52%，靠多笔累积，单次不保证盈利。<br>
+回测（2023-01~2026-12，扣 4bp，含强赎过滤与强信号加仓，收盘涨停的买不进、由下一只补位，当日仓位合计封顶 100%）：年化约 43%，夏普 2.79，最大回撤 −4.4%。单笔胜率约 52%，靠多笔累积，单次不保证盈利。<br>
 已对比 728 条静态规则与 50+ 种按近期表现每月切换的动态策略，样本外均不如本规则（详见仓库 cb-signal/README.md）。</div></details>
 <details><summary>指标怎么看</summary><div class="in">
 <b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
@@ -670,6 +673,7 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <b>盈亏比</b> = 平均盈利 ÷ 平均亏损<br>
 <b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.21)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −3.6%，3 只全满即满仓<br>
 <b>推荐仓位·强</b>：当日 gap&gt;6% 的强信号，上面的仓位 ×1.5（单只上限 50%）。回测 gap&gt;6% 的可成交入选每笔 +49bp，分年 +27/+50/+98/+64bp 全正<br>
+<b>合计封顶</b>：当日入选仓位合计超过 100% 时按比例缩到 100%，不加杠杆<br>
 <b>涨停 买不进</b>：转债当日涨幅 ≥19.5%（涨跌幅限制 ±20%）收盘通常封死买不到，不入选，由下一只补位<br>
 <b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
@@ -743,7 +747,9 @@ def main() -> int:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
             if len(picks):
-                pos = lambda r: ((charts.get(r["code"], {}).get("stat") or {}).get("pos") or 0) * (GAP_BOOST if r["gap"] > GAP_STRONG else 1)
+                raw = lambda r: ((charts.get(r["code"], {}).get("stat") or {}).get("pos") or 0) * (GAP_BOOST if r["gap"] > GAP_STRONG else 1)
+                k = min(1.0, 1.0 / max(sum(raw(r) for _, r in picks.iterrows()), 1e-9))   # 合计不超过策略资金 100%
+                pos = lambda r: raw(r) * k
                 lines = [f"{r['name']} {r['price']:.2f}　仓位 {pos(r) * 100:.0f}%　gap {pct(r['gap'], 1)}"
                          if pos(r) else f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}"
                          for _, r in picks.iterrows()]
