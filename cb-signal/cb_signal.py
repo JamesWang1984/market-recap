@@ -30,10 +30,14 @@ import numpy as np
 import pandas as pd
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cb_model  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "state")
 HIST = os.path.join(STATE, "history.csv")
 PICKS = os.path.join(STATE, "picks.csv")
+PICKS_M = os.path.join(STATE, "picks_model.csv")
 NOTIFIED = os.path.join(STATE, "notified.json")
 PAGE = os.path.join(HERE, "index.html")
 LATEST = os.path.join(HERE, "latest.json")
@@ -60,7 +64,7 @@ def cb_list() -> pd.DataFrame:
     url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
     p = {"sortColumns": "PUBLIC_START_DATE", "sortTypes": "-1", "pageSize": "500", "pageNumber": "1",
          "reportName": "RPT_BOND_CB_LIST",
-         "columns": "SECURITY_CODE,SECURITY_NAME_ABBR,CONVERT_STOCK_CODE,SECURITY_SHORT_NAME,LISTING_DATE,DELIST_DATE",
+         "columns": "SECURITY_CODE,SECURITY_NAME_ABBR,CONVERT_STOCK_CODE,SECURITY_SHORT_NAME,LISTING_DATE,DELIST_DATE,ACTUAL_ISSUE_SCALE",
          "quoteColumns": "f235~10~SECURITY_CODE~TRANSFER_PRICE",
          "source": "WEB", "client": "WEB"}
     first = get_json(url, p)
@@ -73,7 +77,8 @@ def cb_list() -> pd.DataFrame:
     d["LISTING_DATE"] = pd.to_datetime(d["LISTING_DATE"])
     d["TRANSFER_PRICE"] = pd.to_numeric(d["TRANSFER_PRICE"], errors="coerce")
     return d.rename(columns={"SECURITY_CODE": "code", "SECURITY_NAME_ABBR": "name", "CONVERT_STOCK_CODE": "scode",
-                             "SECURITY_SHORT_NAME": "sname", "LISTING_DATE": "list_date", "TRANSFER_PRICE": "conv_price"})
+                             "SECURITY_SHORT_NAME": "sname", "LISTING_DATE": "list_date", "TRANSFER_PRICE": "conv_price",
+                             "ACTUAL_ISSUE_SCALE": "issue_size"})
 
 
 def tencent(symbols) -> dict:
@@ -96,7 +101,7 @@ def tencent(symbols) -> dict:
             try:
                 out[key] = dict(price=float(f[3]), prev=float(f[4]), open=float(f[5]),
                                 amount=float(f[37]) * 1e4, time=f[30], vol=float(f[6] or 0),
-                                turn=float(f[38] or 0))
+                                turn=float(f[38] or 0), high=float(f[33] or 0), low=float(f[34] or 0))
             except (ValueError, IndexError):
                 pass
     return out
@@ -115,7 +120,9 @@ def snapshot() -> pd.DataFrame:
         cv = 100 / r["conv_price"] * s["price"]
         rows.append(dict(code=r["code"], name=r["name"], scode=r["scode"], sname=r["sname"], list_date=r["list_date"],
                          conv_price=r["conv_price"], bsym=cb_sym[r["code"]], ssym=st_sym[r["scode"]],
-                         price=a["price"], open=a["open"], r_cb=a["price"] / a["prev"] - 1,
+                         issue_size=pd.to_numeric(r.get("issue_size"), errors="coerce"),
+                         price=a["price"], open=a["open"], prev=a["prev"], high=a["high"], low=a["low"],
+                         s_price=s["price"], r_cb=a["price"] / a["prev"] - 1,
                          r_stk=s["price"] / s["prev"] - 1, amount=a["amount"],
                          premium=(a["price"] / cv - 1) * 100, qtime=a["time"]))
     d = pd.DataFrame(rows)
@@ -134,6 +141,30 @@ MAX_POS = 1 / 3                                          # 单只上限：策略
 # 强信号加仓：gap>6% 的可成交入选每笔 +49bp，分年 +27/+50/+98/+64bp 全正；单只上限放大到 50%
 # 回测（剔除强赎区与涨停，合计封顶 100%）：年化 40%→43%，夏普 2.76→2.79，回撤 −4.0%→−4.4%
 GAP_STRONG, GAP_BOOST = 0.06, 1.5
+CONC_CAP = 0.75
+MODEL_HI, MODEL_W = 0.002, (0.6, 0.4, 1 / 3)   # 模型分 >0.2% / 普通 / <0 的单只仓位
+
+
+def _norm(w):
+    s = sum(w)
+    return [x / max(s, 1.0) for x in w]
+
+
+def w_stable(gaps):
+    """稳健：每只 1/3，gap>6% 的强信号 1/2，合计 ≤100%。回测年化约 43%，回撤 −4.4%"""
+    return _norm([0.5 if g > GAP_STRONG else 1 / 3 for g in gaps])
+
+
+def w_conc(gaps):
+    """集中：当日入选按 gap 强弱分资金（强 1.5、普通 1），单只 ≤75%，合计 ≤100%。回测年化约 55%，回撤 −7.3%"""
+    raw = [GAP_BOOST if g > GAP_STRONG else 1.0 for g in gaps]
+    return _norm([min(x / sum(raw), CONC_CAP) for x in raw]) if raw else []
+
+
+def w_model(scores):
+    """模型版：模型分 >0.2% 给 60%，<0 给 33%，其余 40%，合计 ≤100%。样本外 2024-26 年化约 57%，回撤 −4.3%"""
+    hi, mid, neg = MODEL_W
+    return _norm([hi if s > MODEL_HI else (neg if s < 0 else mid) for s in scores])
 
 
 def sizing(r: pd.Series) -> dict:
@@ -181,6 +212,9 @@ def with_amount_turn(k: pd.DataFrame, q: dict) -> pd.DataFrame:
     return k
 
 
+KL = {}   # code -> (转债日K, 正股日K)，供模型因子使用
+
+
 def chart_data(t: pd.DataFrame, n_show=60) -> dict:
     out = {}
     for _, r in t.head(2 * TOP).iterrows():
@@ -188,6 +222,7 @@ def chart_data(t: pd.DataFrame, n_show=60) -> dict:
             q = tencent([r["bsym"], r["ssym"]])
             b = with_amount_turn(kline(r["bsym"], n_show + 25), q.get(r["bsym"]))
             s = with_amount_turn(kline(r["ssym"], n_show + 25), q.get(r["ssym"]))
+            KL[r["code"]] = (b.copy(), s.copy())
             b = b.merge(s.add_prefix("s_").rename(columns={"s_date": "date"}), on="date", how="inner")
             # 溢价率：东财历史收盘值优先；缺失（如盘中当天）用当前转股价计算
             b["prem"] = (b["close"] / (100 / r["conv_price"] * b["s_close"]) - 1) * 100
@@ -200,6 +235,9 @@ def chart_data(t: pd.DataFrame, n_show=60) -> dict:
             for m in (5, 10, 20):
                 b[f"ma{m}"] = b["prem"].rolling(m).mean()
             b["gap"] = (b["close"] / b["close"].shift(1) - b["s_close"] / b["s_close"].shift(1)) * 100
+            # 盘中 gap 变化 = 收盘(或当前) gap − 开盘 gap，开盘 gap = 转债开盘涨跌 − 正股开盘涨跌
+            b["open_gap"] = (b["open"] / b["close"].shift(1) - b["s_open"] / b["s_close"].shift(1)) * 100
+            b["intra"] = b["gap"] - b["open_gap"]
             b["open_ret"] = (b["open"] / b["close"].shift(1) - 1) * 100
             b["prev_gap"] = b["gap"].shift(1)
             b = b.tail(n_show)
@@ -214,9 +252,43 @@ def chart_data(t: pd.DataFrame, n_show=60) -> dict:
                 st=[[o, c, lo, h] for o, c, lo, h in zip(col("s_open"), col("s_close"), col("s_low"), col("s_high"))],
                 cb_amt=col("amt"), cb_turn=col("turn", 1), st_amt=col("s_amt"), st_turn=col("s_turn", 2),
                 prem=col("prem", 2), ma5=col("ma5", 2), ma10=col("ma10", 2), ma20=col("ma20", 2),
-                open_ret=col("open_ret", 2), gap=col("gap", 1), prev_gap=col("prev_gap", 1), stat=stat)
+                open_ret=col("open_ret", 2), gap=col("gap", 1), prev_gap=col("prev_gap", 1), intra=col("intra", 2), stat=stat)
         except Exception as e:
             print("图表数据失败", r["code"], r["name"], e)
+    return out
+
+
+# ---------------------------------------------------------------- 公告预警
+ANN_KEYS = ("转股价格", "下修", "向下修正", "开始转股", "强制赎回", "提前赎回", "赎回", "回售", "质押", "减持", "持有比例",
+            "异常波动", "风险提示", "问询", "监管", "立案", "处罚", "停牌", "退市", "诉讼", "违规", "业绩预告", "终止", "暂停",
+            "债券持有人会议")
+ANN_BENIGN = ("理财", "现金管理", "付息", "受托管理事务报告", "募集资金专户")
+
+
+def _hot(title: str) -> int:
+    if any(b in title for b in ANN_BENIGN):
+        return 0
+    if "赎回" in title and not any(k in title for k in ("转债", "可转")):
+        return 0
+    return int(any(k in title for k in ANN_KEYS))
+
+
+def announcements(scode: str, date: str, days=7) -> list:
+    """东财公告：正股近 days 天的公告（含盘后），标题含转债/转股/下修/赎回/质押/减持/异常波动等关键词的标为重点"""
+    try:
+        j = get_json("https://np-anotice-stock.eastmoney.com/api/security/ann",
+                     {"sr": -1, "page_size": 15, "page_index": 1, "ann_type": "A", "client_source": "web", "stock_list": scode})
+    except Exception:
+        return []
+    since = pd.Timestamp(date) - pd.Timedelta(days=days)
+    out = []
+    for x in (j.get("data") or {}).get("list") or []:
+        tm = (x.get("display_time") or x.get("notice_date") or "")[:16]
+        if not tm or pd.Timestamp(tm) < since:
+            continue
+        title = (x.get("title") or "").split(":", 1)[-1].split("：", 1)[-1]
+        url = f"https://data.eastmoney.com/notices/detail/{scode}/{x.get('art_code', '')}.html"
+        out.append([tm[5:], title, _hot(title), url])
     return out
 
 
@@ -285,6 +357,7 @@ def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
     t["ok_prem"] = t["premium"] > t["prem_ma5"]
     t["limit_up"] = t["r_cb"] >= LIMIT_UP
     cand = t["ok_rank"] & t["ok_gap"] & t["ok_prem"] & ~young & (t["amount"] >= 1e7) & ~t["limit_up"]
+    t["cand"] = cand
     sel = t[cand].sort_values("amount", ascending=False).head(N_PICK).index
     t["pick"] = t.index.isin(sel)
     t.attrs["hist_days"] = days
@@ -301,15 +374,15 @@ def save_history(today: pd.DataFrame, date: str):
     h[h["date"].isin(keep)].round({"amount": 0, "premium": 3}).to_csv(HIST, index=False)
 
 
-def load_picks() -> pd.DataFrame:
-    if os.path.exists(PICKS):
-        return pd.read_csv(PICKS, dtype={"code": str})
+def load_picks(path: str = PICKS) -> pd.DataFrame:
+    if os.path.exists(path):
+        return pd.read_csv(path, dtype={"code": str})
     return pd.DataFrame(columns=["date", "code", "name", "close", "next_open", "ret"])
 
 
-def settle_and_record(t: pd.DataFrame, date: str, today: pd.DataFrame = None):
+def settle_and_record(t: pd.DataFrame, date: str, today: pd.DataFrame = None, col: str = "pick", path: str = PICKS):
     """用今日开盘价结算上一交易日入选，并记录今日收盘入选"""
-    p = load_picks()
+    p = load_picks(path)
     openp = (t if today is None else today).set_index("code")["open"]
     for i in p[p["next_open"].isna() & (p["date"] < date)].index:
         c = p.at[i, "code"]
@@ -317,10 +390,10 @@ def settle_and_record(t: pd.DataFrame, date: str, today: pd.DataFrame = None):
             p.at[i, "next_open"] = openp[c]
             p.at[i, "ret"] = round(openp[c] / p.at[i, "close"] - 1, 5)
     p = p[p["date"] != date]
-    new = t[t["pick"]][["code", "name", "price"]].rename(columns={"price": "close"}).assign(date=date)
+    new = t[t[col]][["code", "name", "price"]].rename(columns={"price": "close"}).assign(date=date)
     parts = [x for x in (p, new) if len(x)]
     out = pd.concat(parts, ignore_index=True) if parts else new
-    out.reindex(columns=["date", "code", "name", "close", "next_open", "ret"]).to_csv(PICKS, index=False)
+    out.reindex(columns=["date", "code", "name", "close", "next_open", "ret"]).to_csv(path, index=False)
 
 
 # ---------------------------------------------------------------- 推送
@@ -384,7 +457,12 @@ function chart(code){
      data:arr.map(function(v,i){return {value:v,itemStyle:{color:ups[i]?UP:DN,opacity:0.55}};})};};
   var turn=function(arr,g,y){return {name:'换手%',type:'line',xAxisIndex:g,yAxisIndex:y,data:arr,symbolSize:3,
      lineStyle:{width:1.2,color:'#1f77b4'},itemStyle:{color:'#1f77b4'}};};
-  var series=[line('溢价率',d.prem,'#9467bd'),line('MA5',d.ma5,'#ff7f0e',1),line('MA10',d.ma10,'#1f77b4',1),line('MA20',d.ma20,'#7f7f7f',1),
+  var arrows={name:'盘中gap变化',type:'scatter',xAxisIndex:0,yAxisIndex:0,z:5,
+     data:d.prem.map(function(v,i){var g=(d.intra||[])[i];if(v==null||g==null)return null;
+       var L=Math.max(5,Math.min(28,Math.abs(g)*3));
+       return {value:[i,v],symbol:'arrow',symbolSize:[7,L],symbolRotate:g>=0?0:180,itemStyle:{color:g>=0?UP:DN},g:g};}).filter(function(x){return x;}),
+     tooltip:{trigger:'item',formatter:function(p){return d.dates[p.value[0]]+'<br>溢价率 '+p.value[1].toFixed(1)+'%<br>盘中gap变化 '+(p.data.g>0?'+':'')+p.data.g.toFixed(1)+'%';}}};
+  var series=[Object.assign(line('溢价率',d.prem,'#9467bd'),{symbol:'none'}),arrows,line('MA5',d.ma5,'#ff7f0e',1),line('MA10',d.ma10,'#1f77b4',1),line('MA20',d.ma20,'#7f7f7f',1),
     {name:'开盘涨跌',type:'bar',xAxisIndex:1,yAxisIndex:1,barWidth:'60%',data:d.open_ret.map(function(v,i){
        return {value:v,itemStyle:{color:v>=0?UP:DN,borderColor:d.prev_gap[i]>0?'#000':'rgba(0,0,0,0)',borderWidth:1.2}};})},
     {name:'gap',type:'scatter',xAxisIndex:1,yAxisIndex:1,symbolSize:0,silent:true,tooltip:{show:false},
@@ -433,7 +511,9 @@ APP_CSS = """
 .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
 .del{color:#c0c4cc;cursor:pointer;font-size:16px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
-.chip.ok{background:#e8f0fe;color:#1a56c4}.chip.warn{background:#fff4e5;color:#c25e00}.row.ex{cursor:default;opacity:.85}.up{color:#e53935}.dn{color:#1b9e3e}
+.chip.ok{background:#e8f0fe;color:#1a56c4}.chip.warn{background:#fff4e5;color:#c25e00}.chip.bad{background:#fde8e8;color:#c62828;font-weight:600}.row.ex{cursor:default;opacity:.85}.up{color:#e53935}.dn{color:#1b9e3e}
+.ann{margin:0 0 8px;font-size:12px;line-height:1.6}.ann a{display:block;color:#5f6670;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ann a.hot{color:#c62828;font-weight:600}
+.pk .t .chip{margin-left:4px}
 .row{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f1f3;cursor:pointer}.row:last-child{border-bottom:0}
 .row.sel{background:#fff6f6}.rk{width:22px;height:22px;border-radius:50%;background:#eef0f4;color:#5f6670;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;margin-right:10px}
 .row.sel .rk{background:#e53935;color:#fff}.mid{flex:1;min-width:0}.mid .nm{font-weight:600}.mid .chips{margin-top:4px}
@@ -449,7 +529,7 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 """
 
 APP_JS = r"""
-var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null,LASTQ=null,SCALE=1;
+var TOP=D.top,NPICK=D.npick,LIVE=null,TIMER=null,LASTQ=null;
 var TR=JSON.parse(localStorage.getItem('cbTrades')||'[]'),KL={};
 function pc(x,d){if(x==null||isNaN(x))return '-';return (x>0?'+':'')+(x*100).toFixed(d==null?2:d)+'%';}
 function cl(x){return x>0?'up':(x<0?'dn':'');}
@@ -466,7 +546,8 @@ function evalRows(qdate){
     r.gap=r.r_cb-r.r_stk;
     r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
     r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
-    r.pick=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim&&n<NPICK;if(r.pick)n++;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim;
+    r.pick=r.cand&&n<NPICK;if(r.pick)n++;
   });
   return rs;
 }
@@ -474,40 +555,61 @@ function chips(r){
   return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
-   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+'</div>';
+   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
+   ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
-var OPEN={};
-function card(r,qd,inList){
+var OPEN={},WS={},WC={},WM={};
+function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
+function setW(map,list,w){list.forEach(function(r,i){map[r.code]=w[i];});}
+function annHtml(r){
+  var a=r.ann||[];if(!a.length)return '';
+  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+'</div>';
+}
+function card(r,qd,inList,kind){
   var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
   var f=function(v,d){return v==null?'-':v.toFixed(d);};
-  return '<div class="pk'+(r.pick?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+  var pctw=function(v){return v==null?'-':Math.round(v*100)+'%';};
+  var ms=r.ms==null?'-':(r.ms>0?'+':'')+(r.ms*100).toFixed(2)+'%';
+  var isPick=kind==='model'?!!WM[r.code]:r.pick;
+  var kv=kind==='model'?
+     '<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+     '<div><span>模型分</span><b class="'+cl(r.ms)+'">'+ms+'</b></div>'+
+     '<div class="pos"><span>模型仓位</span><b>'+pctw(WM[r.code])+'</b></div>'+
+     '<div><span>gap</span><b class="'+cl(r.gap)+'">'+pc(r.gap,1)+'</b></div>'
+    :'<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+     '<div class="pos"><span>稳健'+(r.gap>D.gs?'·强':'')+'</span><b>'+(r.pick?pctw(WS[r.code]):'不入选')+'</b></div>'+
+     '<div class="pos"><span>集中</span><b>'+(r.pick?pctw(WC[r.code]):'-')+'</b></div>'+
+     '<div><span>模型分</span><b class="'+cl(r.ms)+'">'+ms+'</b></div>';
+  return '<div class="pk'+(isPick?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+
     '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
-    '<div class="kv"><div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
-    '<div><span>胜率</span><b>'+(s.p==null?'-':Math.round(s.p*100)+'%')+'</b></div>'+
-    '<div><span>盈亏比</span><b>'+f(s.b,2)+'</b></div>'+
-    '<div class="pos"><span>推荐仓位'+(r.gap>D.gs?'·强':'')+'</span><b>'+(!r.pick?'不入选':(s.pos==null?'-':Math.round(s.pos*(r.gap>D.gs?D.gb:1)*SCALE*100)+'%'))+'</b></div></div>'+
-    '<div class="note">本债近60日同类信号 '+(s.n||0)+' 次：胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
-    ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span>'+
-    (r.pick||s.pos==null?'':'（若入选仓位 '+Math.round(s.pos*100)+'%）')+'</div>'+
+    '<div class="kv">'+kv+'</div>'+annHtml(r)+
+    '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
     '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
-    (r.pick?'已按策略收盘买入，记入我的结算':'已收盘买入（非策略入选），记入我的结算')+'</label></div>';
+    (isPick?'已按策略收盘买入，记入我的结算':'已收盘买入（非策略入选），记入我的结算')+'</label></div>';
 }
 function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
 function draw(qdate,label){
   LASTQ=[qdate,label];
   var rs=evalRows(qdate),picks=rs.filter(function(r){return r.pick;});
   var qd=qdate;
-  var raw=function(r){var s=r.stat||{};return s.pos==null?0:s.pos*(r.gap>D.gs?D.gb:1);};
-  var tot=picks.reduce(function(a,r){return a+raw(r);},0);
-  SCALE=tot>1?1/tot:1;
-  document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){return card(r,qd,false);}).join('')
+  WS={};WC={};WM={};
+  var gw=picks.map(function(r){return r.gap>D.gs?D.gb:1;}),gs=gw.reduce(function(a,b){return a+b;},0);
+  setW(WS,picks,norm(picks.map(function(r){return r.gap>D.gs?0.5:1/3;})));
+  setW(WC,picks,norm(gw.map(function(x){return Math.min(x/gs,D.cap);})));
+  var mp=rs.filter(function(r){return r.cand&&r.ms!=null;}).sort(function(a,b){return b.ms-a.ms;}).slice(0,NPICK);
+  setW(WM,mp,norm(mp.map(function(r){return r.ms>D.mhi?D.mw[0]:(r.ms<0?D.mw[2]:D.mw[1]);})));
+  document.getElementById('picks').innerHTML=picks.length?picks.map(function(r){return card(r,qd,false,'rule');}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
+  document.getElementById('mpicks').innerHTML=mp.length?mp.map(function(r){return card(r,qd,false,'model');}).join('')
+    :'<div class="empty">'+(rs.some(function(r){return r.ms!=null;})?'暂无满足全部条件的转债':'模型分暂缺（定时任务运行后生成）')+'</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
     return '<div class="row'+(r.pick?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
       '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
       '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
       '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
-      (OPEN[r.code]?card(r,qd,true):'');
+      (OPEN[r.code]?card(r,qd,true,'rule'):'');
   }).join('');
   document.getElementById('st').innerHTML=label;
 }
@@ -618,9 +720,12 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
         rows.append(dict(code=r["code"], name=r["name"], bsym=r["bsym"], ssym=r["ssym"], cp=round(r["conv_price"], 4),
                          price=r["price"], r_cb=round(r["r_cb"], 6), r_stk=round(r["r_stk"], 6), amount=round(r["amount"]),
                          premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
-                         stat=charts.get(r["code"], {}).get("stat")))
+                         stat=charts.get(r["code"], {}).get("stat"),
+                         ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
+    mi = cb_model.meta_info()
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=TOP, npick=N_PICK,
-                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST, lim=LIMIT_UP, rows=rows)
+                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST, lim=LIMIT_UP,
+                cap=CONC_CAP, mhi=MODEL_HI, mw=list(MODEL_W), mtrain=mi.get("train_end", "-"), rows=rows)
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
     elif len(ex):
@@ -631,29 +736,34 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
     else:
         excl = "<div class='empty'>成交前 20 中无强赎/临近到期风险</div>"
 
-    done = load_picks().dropna(subset=["ret"])
-    stat, hist_rows = "<div class='empty'>暂无</div>", ""
-    if len(done):
+    def record(path):
+        done = load_picks(path).dropna(subset=["ret"])
+        if not len(done):
+            return "<div class='empty'>暂无</div>"
         net = done["ret"] - COST
         cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
-        stat = (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
+        return (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
                 f"<div><b class='{'up' if net.mean() > 0 else 'dn'}'>{net.mean() * 100:+.2f}%</b><span>单笔均值</span></div>"
-                f"<div><b class='{'up' if cum > 0 else 'dn'}'>{cum:+.1%}</b><span>等权累计</span></div></div>")
-        hist_rows = "<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr>" + "".join(
-            f"<tr><td>{r['date'][5:]}</td><td>{html.escape(r['name'])}</td><td>{r['close']:.2f}</td>"
-            f"<td>{r['next_open']:.2f}</td><td class='{'up' if r['ret'] > 0 else 'dn'}'>{pct(r['ret'])}</td></tr>"
-            for _, r in done.tail(20).iloc[::-1].iterrows()) + "</table>"
+                f"<div><b class='{'up' if cum > 0 else 'dn'}'>{cum:+.1%}</b><span>等权累计</span></div></div>"
+                "<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr>" + "".join(
+                    f"<tr><td>{r['date'][5:]}</td><td>{html.escape(r['name'])}</td><td>{r['close']:.2f}</td>"
+                    f"<td>{r['next_open']:.2f}</td><td class='{'up' if r['ret'] > 0 else 'dn'}'>{pct(r['ret'])}</td></tr>"
+                    for _, r in done.tail(20).iloc[::-1].iterrows()) + "</table>")
+    stat, hist_rows = record(PICKS), ""
+    stat_m = record(PICKS_M)
     stage = "盘中预选" if mode == "signal" else "收盘确认"
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
 <title>转债隔夜信号</title><style>{APP_CSS}</style></head><body>
 <div class="hd"><h1>转债隔夜信号</h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
-<div class="sec">今日入选 <small>收盘买入 · 次日开盘卖出</small></div><div id="picks"></div>
+<div class="sec">今日入选·规则版 <small>收盘买入 · 次日开盘卖出</small></div><div id="picks"></div>
+<div class="sec">今日入选·模型版 <small>LightGBM 排序 · 训练至 {mi.get("train_end", "-")[5:]}</small></div><div id="mpicks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
-<details><summary>策略全部入选的自动记录</summary><div class="in" style="padding:0">{stat}{hist_rows}</div></details>
+<details><summary>规则版全部入选的自动记录</summary><div class="in" style="padding:0">{stat}</div></details>
+<details><summary>模型版全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>
 <div class="sec">说明</div>
 <details><summary>选债规则</summary><div class="in">
 0. <b>先剔除</b>：已公告强赎、强赎计数离触发 ≤5 天且未公告不强赎、30 天内最后交易的转债，不参与排名（数据：集思录）。回测入选落在强赎触发区的每笔 −36bp，剔除后卡玛 10.6→14.5<br>
@@ -661,26 +771,29 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 2. <b>强</b>：转债当日涨幅 &gt; 正股当日涨幅（gap &gt; 0）<br>
 3. <b>溢价抬升</b>：转股溢价率 &gt; 5 日均线<br>
 4. 三条都满足，按成交额最多取 3 只，<b>收盘买入，次日开盘全部卖出</b>（持有到次日收盘回测为负）<br>
-回测（2023-01~2026-12，扣 4bp，含强赎过滤与强信号加仓，收盘涨停的买不进、由下一只补位，当日仓位合计封顶 100%）：年化约 43%，夏普 2.79，最大回撤 −4.4%。单笔胜率约 52%，靠多笔累积，单次不保证盈利。<br>
+<b>模型版</b>：候选与规则版相同（满足上面 0~3 条），改用 LightGBM 模型分排序取前 3。模型用 48 个收盘可知的因子（gap、溢价偏离、量能变化、排名变化、涨幅、波动率、K 线形态、全市场与前 10 整体状态、节前等）预测次日开盘净收益；每季度用最新数据重训<br>
+回测（2023-01~2026-12，扣 4bp，强赎过滤、收盘涨停买不进并补位、不加杠杆）：规则版·稳健 年化约 43%，回撤 −4.4%；规则版·集中 约 55%，回撤 −7.3%；模型版（2024-26 严格样本外）约 57%，回撤 −4.3%，其中仓位档位为事后选定，实盘预期请打折。单笔胜率约 52%，靠多笔累积，单次不保证盈利。<br>
 已对比 728 条静态规则与 50+ 种按近期表现每月切换的动态策略，样本外均不如本规则（详见仓库 cb-signal/README.md）。</div></details>
 <details><summary>指标怎么看</summary><div class="in">
 <b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
 <b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
 <b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
 蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = 入选<br>
-<b>同类信号近60日</b>：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5（不含上榜条件）的天数，及其次日开盘相对收盘的胜率、盈亏比、平均净收益（扣 4bp）<br>
-<b>胜率 / 盈亏比</b>：上面单债样本少（20~30 次）噪声大，所以向全策略回测（1346 笔可成交入选：胜率 52%，盈亏比 1.59）收缩，相当于把全策略当作 30 笔先验样本混合<br>
-<b>盈亏比</b> = 平均盈利 ÷ 平均亏损<br>
-<b>推荐仓位</b>：占「这个策略资金」的比例，不是总资产。用凯利公式 f = 胜率 − 败率 ÷ 盈亏比，与全策略凯利(0.21)比较：≥80% 给满配 33%，较弱按比例减到 8%~27%，≤0 只试仓 8%。单只上限 33%，因为单笔最差 −7.6%、1% 分位 −3.6%，3 只全满即满仓<br>
-<b>推荐仓位·强</b>：当日 gap&gt;6% 的强信号，上面的仓位 ×1.5（单只上限 50%）。回测 gap&gt;6% 的可成交入选每笔 +49bp，分年 +27/+50/+98/+64bp 全正<br>
-<b>合计封顶</b>：当日入选仓位合计超过 100% 时按比例缩到 100%，不加杠杆<br>
+<b>同类信号近60日</b>（仅供参考，不影响仓位）：该债近 60 个交易日里 gap&gt;0 且溢价率&gt;MA5 的天数，及其次日开盘的胜率、盈亏比、平均净收益（扣 4bp）。回测显示单只债自己的历史对下一笔没有预测力（相关系数 0.03）<br>
+<b>仓位</b>都是占「这个策略资金」的比例，当日合计 ≤100%，不加杠杆：<br>
+· <b>稳健</b>：每只 33%，gap&gt;6% 的强信号 50%<br>
+· <b>集中</b>：当日入选按 gap 强弱分资金（强 1.5 : 普通 1），单只 ≤75%。例：只有 1 只 → 75%；2 只普通 → 各 50%；1 强 1 普通 → 60%/40%<br>
+· <b>模型</b>：模型分 &gt;+0.2% 给 60%，普通 40%，&lt;0 给 33%<br>
+<b>模型分</b> = 模型预测的次日开盘净收益（如 +0.30% 表示预计收盘买、明早开盘卖净赚 0.3%）。预测力弱（秩相关约 0.09），用于排序和定仓位，不代表确定收益<br>
+<b>⚠ 公告</b>：正股近 7 天的公告；标题含转债、转股、下修、赎回、回售、质押、减持、持有比例、异常波动、问询、立案、停牌、风险提示等的标红。这类公告常直接引发转债大跌（如 2026-12-09 盛德跌停前有下修、开始转股、控股股东可转债解除质押公告），买前务必点开看<br>
 <b>涨停 买不进</b>：转债当日涨幅 ≥19.5%（涨跌幅限制 ±20%）收盘通常封死买不到，不入选，由下一只补位<br>
 <b>我的结算</b>：勾选“已按策略买入”后，按当日收盘价买、次日开盘价卖自动结算；记录只保存在本机浏览器里，换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 <b>页面实时</b>：打开页面即从腾讯行情拉取最新价，交易时段每 15 秒刷新，并在浏览器里重新计算排名、条件和入选（左上角绿点闪烁 = 实时）<br>
 <b>定时任务</b>：交易日 14:25 / 14:40 / 14:50 选债并推送，15:20 记录收盘、结算隔夜收益；GitHub 定时常延迟 5–30 分钟<br>
 实时计算的候选范围是定时快照时成交额前 20；复盘图数据随定时任务更新<br>
-数据：东方财富（转股价、溢价率历史）、腾讯（行情、日K）</div></details>
+数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）<br>
+<b>模型版</b>：模型分在定时任务时计算（页面实时刷新只重算规则条件，模型分沿用最近一次快照）；模型文件 cb-signal/model/，建议每季度重训</div></details>
 <details><summary>风险提示</summary><div class="in">强赎过滤依赖集思录数据，盘后突发公告（强赎、下修、正股停牌、立案等）仍可能出现；溢价率 &lt;10% 的低溢价债单笔大亏较多（回测每笔仅 +18bp），可自行减半；高价高溢价转债波动大；回测不代表未来收益，仅供研究参考。</div></details>
 </div>
 <div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
@@ -688,6 +801,7 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <details style="margin:0 12px 20px"><summary>图表说明</summary><div class="in">
 双指缩放 / 左右拖动，点图查看数值<br>
 <b>溢价率</b>：紫色实线为转股溢价率，橙/蓝/灰虚线为 5/10/20 日均线<br>
+<b>溢价率上的箭头</b>：当日盘中 gap 变化 = 收盘 gap − 开盘 gap（今天为当前 gap − 开盘 gap）；开盘 gap = 转债开盘涨跌 − 正股开盘涨跌。红色向上 = 盘中转债相对正股走强，绿色向下 = 走弱，箭头越长变化越大<br>
 <b>开盘涨跌</b>：柱子画在实际开盘日，= 当日开盘 / 前一日收盘 − 1；黑框 = 前一日转债强于正股（gap&gt;0）<br>
 <b>顶部数字</b>：当日转债涨跌 − 正股涨跌(%)，红正绿负<br>
 <b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
@@ -727,17 +841,41 @@ def main() -> int:
     picks = t[t["pick"]]
     print(f"{date} 行情 {qtime} 模式={mode} 入选：{picks['name'].tolist()}")
 
-    if mode == "close":
-        settle_and_record(t, date, today)
-        save_history(today, date)
     charts = chart_data(t)
     print(f"复盘图数据 {len(charts)}/{min(2 * TOP, len(t))} 只")
     with open(CHARTS, "w", encoding="utf-8") as f:
         json.dump(charts, f, ensure_ascii=False, separators=(",", ":"))
+    # 模型版：在规则候选里按模型分选前 3
+    t["ms"] = np.nan
+    try:
+        h = load_hist()
+        ms = cb_model.score(t, today, h[h["date"] < date], KL, date, set(t.attrs["excluded"]["code"]))
+        t.loc[ms.index, "ms"] = ms
+        if os.environ.get("CB_DEBUG") and cb_model.LAST_F is not None:
+            cb_model.LAST_F.assign(name=t.loc[cb_model.LAST_F.index, "name"]).to_csv(os.path.join(HERE, "..", "_feat_debug.csv"))
+        print("模型分：", {n: round(v, 4) for n, v in zip(t.loc[ms.index, "name"], ms) if pd.notna(v)})
+    except Exception as e:
+        print("模型打分失败，模型版本次无入选：", e)
+    msel = t[t["cand"] & t["ms"].notna()].sort_values("ms", ascending=False).head(N_PICK).index
+    t["mpick"] = t.index.isin(msel)
+    mpicks = t.loc[msel]
+    print(f"模型版入选：{mpicks['name'].tolist()}")
+    t["ann"] = None
+    for i, r in t.head(2 * TOP).iterrows():
+        t.at[i, "ann"] = announcements(r["scode"], date)
+    flagged = {r["name"]: [x[1] for x in r["ann"] if x[2]] for _, r in t.head(2 * TOP).iterrows() if r["ann"] and any(x[2] for x in r["ann"])}
+    if flagged:
+        print("重点公告：", flagged)
+    if mode == "close":
+        settle_and_record(t, date, today)
+        settle_and_record(t, date, today, "mpick", PICKS_M)
+        save_history(today, date)
+        cb_model.save_market(date, today["r_cb"].median())
     render(t, date, qtime, mode, charts)
 
     if not a.no_notify:
-        sig = "|".join(picks["code"])
+        picks, mpicks = t[t["pick"]], t[t["mpick"]].sort_values("ms", ascending=False)
+        sig = "|".join(picks["code"]) + "/" + "|".join(mpicks["code"])
         last = json.load(open(NOTIFIED, encoding="utf-8")) if os.path.exists(NOTIFIED) else {}
         if mode == "close" and last.get("date") == date:
             print("收盘模式：今日盘中已推送过，不再推送")
@@ -746,16 +884,19 @@ def main() -> int:
         else:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
-            if len(picks):
-                raw = lambda r: ((charts.get(r["code"], {}).get("stat") or {}).get("pos") or 0) * (GAP_BOOST if r["gap"] > GAP_STRONG else 1)
-                k = min(1.0, 1.0 / max(sum(raw(r) for _, r in picks.iterrows()), 1e-9))   # 合计不超过策略资金 100%
-                pos = lambda r: raw(r) * k
-                lines = [f"{r['name']} {r['price']:.2f}　仓位 {pos(r) * 100:.0f}%　gap {pct(r['gap'], 1)}"
-                         if pos(r) else f"{r['name']} {r['price']:.2f}　gap {pct(r['gap'], 1)}"
-                         for _, r in picks.iterrows()]
-                title = f"转债隔夜 {date[5:]} {hhmm}：{len(picks)} 只{tag}"
-            else:
-                lines, title = ["今日暂无符合条件的转债"], f"转债隔夜 {date[5:]} {hhmm}：无{tag}"
+            lines = ["【规则版】仓位 稳健/集中"]
+            ws, wc = w_stable(picks["gap"].tolist()), w_conc(picks["gap"].tolist())
+            lines += [f"{r['name']} {r['price']:.2f}　{s * 100:.0f}%/{c * 100:.0f}%　gap {pct(r['gap'], 1)}"
+                      for (_, r), s, c in zip(picks.iterrows(), ws, wc)] or ["无"]
+            lines.append("【模型版】仓位")
+            wm = w_model(mpicks["ms"].tolist())
+            lines += [f"{r['name']} {r['price']:.2f}　{w * 100:.0f}%　模型分 {r['ms'] * 100:+.2f}%"
+                      for (_, r), w in zip(mpicks.iterrows(), wm)] or ["无"]
+            names = "、".join(dict.fromkeys(list(picks["name"]) + list(mpicks["name"]))) or "无"
+            warn = [f"⚠ {r['name']}：{x[1]}" for _, r in pd.concat([picks, mpicks]).drop_duplicates("code").iterrows()
+                    for x in (r.get("ann") or []) if x[2]]
+            lines += warn
+            title = f"转债隔夜 {date[5:]} {hhmm}：{names}{tag}"
             text = "\n".join(lines) + "\n仓位占策略资金；收盘前再确认；收盘买入，明早开盘卖出"
             notify(title, text, "<br>".join(lines) + f"<br><a href='{PAGE_URL}'>打开页面</a>")
             with open(NOTIFIED, "w", encoding="utf-8") as f:
