@@ -391,6 +391,7 @@ def settle_and_record(t: pd.DataFrame, date: str, today: pd.DataFrame = None, co
             p.at[i, "ret"] = round(openp[c] / p.at[i, "close"] - 1, 5)
     p = p[p["date"] != date]
     new = t[t[col]][["code", "name", "price"]].rename(columns={"price": "close"}).assign(date=date)
+    new.attrs = {}
     parts = [x for x in (p, new) if len(x)]
     out = pd.concat(parts, ignore_index=True) if parts else new
     out.reindex(columns=["date", "code", "name", "close", "next_open", "ret"]).to_csv(path, index=False)
@@ -893,8 +894,13 @@ def main() -> int:
             lines += [f"{r['name']} {r['price']:.2f}　{w * 100:.0f}%　模型分 {r['ms'] * 100:+.2f}%"
                       for (_, r), w in zip(mpicks.iterrows(), wm)] or ["无"]
             names = "、".join(dict.fromkeys(list(picks["name"]) + list(mpicks["name"]))) or "无"
-            warn = [f"⚠ {r['name']}：{x[1]}" for _, r in pd.concat([picks, mpicks]).drop_duplicates("code").iterrows()
-                    for x in (r.get("ann") or []) if x[2]]
+            seen, warn = set(), []
+            for df in (picks, mpicks):
+                for _, r in df.iterrows():
+                    if r["code"] in seen:
+                        continue
+                    seen.add(r["code"])
+                    warn += [f"⚠ {r['name']}：{x[1]}" for x in (r.get("ann") or []) if x[2]]
             lines += warn
             title = f"转债隔夜 {date[5:]} {hhmm}：{names}{tag}"
             text = "\n".join(lines) + "\n仓位占策略资金；收盘前再确认；收盘买入，明早开盘卖出"
