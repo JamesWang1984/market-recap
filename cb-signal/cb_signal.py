@@ -462,9 +462,10 @@ function chart(code){
      data:d.prem.map(function(v,i){var g=(d.intra||[])[i];return (v==null||g==null)?null:[i,v,g];}).filter(function(x){return x;}),
      renderItem:function(params,api){
        var p=api.coord([api.value(0),api.value(1)]),g=api.value(2);
-       var L=Math.max(4,Math.min(30,Math.abs(g)*3)),dir=g>=0?-1:1,tip=p[1]+dir*L,c=g>=0?UP:DN,hw=3;
+       var L=Math.max(6,Math.min(30,Math.abs(g)*3)),dir=g>=0?-1:1,c=g>=0?UP:DN,hw=3;
+       var tail=p[1]-dir*L/2,tip=p[1]+dir*L/2;
        return {type:'group',children:[
-         {type:'line',shape:{x1:p[0],y1:p[1],x2:p[0],y2:tip},style:{stroke:c,lineWidth:1.2}},
+         {type:'line',shape:{x1:p[0],y1:tail,x2:p[0],y2:tip},style:{stroke:c,lineWidth:1.2}},
          {type:'polyline',shape:{points:[[p[0]-hw,tip-dir*hw],[p[0],tip],[p[0]+hw,tip-dir*hw]]},style:{stroke:c,lineWidth:1.2,fill:null}}]};
      },
      tooltip:{trigger:'item',formatter:function(p){return d.dates[p.value[0]]+'<br>溢价率 '+p.value[1].toFixed(1)+'%<br>盘中gap变化 '+(p.value[2]>0?'+':'')+p.value[2].toFixed(1)+'%';}}};
