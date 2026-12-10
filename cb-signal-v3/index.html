@@ -1,0 +1,295 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
+<title>转债隔夜信号 V3</title><style>
+*{box-sizing:border-box}body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0 auto;max-width:640px;background:#f2f3f7;color:#1f2329;font-size:14px}
+.hd{background:linear-gradient(135deg,#1e3c72,#2a5298);color:#fff;padding:16px 16px 22px}
+.hd h1{margin:0;font-size:20px;font-weight:600}.hd .meta{margin-top:6px;font-size:12px;opacity:.85;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{background:rgba(255,255,255,.18);border-radius:10px;padding:1px 8px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9e9e9e;margin-right:4px}
+.dot.on{background:#4cff7a;animation:bl 1.5s infinite}@keyframes bl{50%{opacity:.3}}
+.wrap{padding:0 12px 24px;margin-top:-12px}.sec{margin:14px 2px 8px;font-size:15px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+.sec small{font-weight:normal;color:#8a8f99;font-size:12px}
+.box{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);overflow:hidden}
+.pk{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:12px 14px;margin-bottom:10px;border-left:4px solid #e53935}
+.pk .t{display:flex;align-items:baseline;gap:6px}.pk .nm{font-size:17px;font-weight:600}.cd{color:#8a8f99;font-size:12px}
+.go{margin-left:auto;color:#2a5298;font-size:13px;cursor:pointer;padding:2px 0 2px 10px}.pk .p{margin:6px 0 8px;display:flex;align-items:baseline;gap:10px}
+.pk .px{font-size:22px;font-weight:600}.pk .am{margin-left:auto;color:#8a8f99;font-size:12px}
+.empty{background:#fff;border-radius:12px;padding:18px;text-align:center;color:#8a8f99}
+.kv{display:flex;gap:6px;margin:10px 0 6px}.kv div{flex:1;background:#f7f8fa;border-radius:8px;padding:6px 8px;white-space:nowrap;text-align:center}
+.kv div.pos{background:#fff1f0}.kv div.pos b{color:#e53935}.note{font-size:12px;color:#8a8f99;margin-bottom:8px}
+.pk.gray{border-left-color:#b0b5bd}.pk.gray .kv div.pos{background:#f7f8fa}.pk.gray .kv div.pos b{color:#8a8f99}
+.pk.inl{margin:0;border-radius:0;box-shadow:none;background:#fafbfc;border-bottom:1px solid #f0f1f3}
+.arr{color:#c0c4cc;margin-left:6px;transition:transform .15s}.row.open .arr{transform:rotate(90deg)}
+.kv span{display:block;font-size:11px;color:#8a8f99}.kv b{font-size:15px;font-weight:600}
+.ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
+.del{color:#c0c4cc;cursor:pointer;font-size:16px}
+.chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
+.chip.ok{background:#e8f0fe;color:#1a56c4}.chip.warn{background:#fff4e5;color:#c25e00}.chip.bad{background:#fde8e8;color:#c62828;font-weight:600}.row.ex{cursor:default;opacity:.85}.up{color:#e53935}.dn{color:#1b9e3e}
+.ann{margin:0 0 8px;font-size:12px;line-height:1.6}.ann a{display:block;color:#5f6670;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ann a.hot{color:#c62828;font-weight:600}
+.pk .t .chip{margin-left:4px}.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.tags .chip{font-size:11px}.tags .chip b{font-weight:600}
+.row{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f1f3;cursor:pointer}.row:last-child{border-bottom:0}
+.row.sel{background:#fff6f6}.rk{width:22px;height:22px;border-radius:50%;background:#eef0f4;color:#5f6670;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;margin-right:10px}
+.row.sel .rk{background:#e53935;color:#fff}.mid{flex:1;min-width:0}.mid .nm{font-weight:600}.mid .chips{margin-top:4px}
+.rt{text-align:right;flex:none;margin-left:8px}.rt .px{font-weight:600}.rt .s{font-size:12px}.rt .a{font-size:11px;color:#8a8f99}
+.stat{display:flex;text-align:center;padding:12px 0}.stat div{flex:1}.stat b{display:block;font-size:17px}.stat span{font-size:11px;color:#8a8f99}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 6px;text-align:center;border-top:1px solid #f0f1f3}th{color:#8a8f99;font-weight:normal;font-size:12px}
+details{background:#fff;border-radius:12px;margin-top:10px;box-shadow:0 1px 4px rgba(0,0,0,.06)}summary{padding:12px 14px;cursor:pointer;color:#5f6670}
+details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}details b{color:#1f2329}
+#ov{display:none;position:fixed;inset:0;background:#fff;z-index:9;overflow-y:auto}
+#ovh{position:sticky;top:0;background:#fff;padding:10px 12px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;z-index:2}
+#ovh button{font-size:15px;padding:5px 16px;border:0;border-radius:8px;background:#eef0f4}#cht{width:100%;height:1120px}
+#note{font-size:12px;color:#8a8f99;padding:6px 12px 0}
+</style></head><body>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型（68 因子）</small></h1><div class="meta"><span class="pill">2026-12-10</span><span class="pill">收盘确认</span><span id="st"></span></div></div>
+<div class="wrap">
+<div class="sec">今日入选（V3 模型） <small>训练至 12-08 · 与旧页面并行对照</small></div><div id="picks"></div>
+<div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div><div class='box'><div class='row ex'><div class='rk'>13</div><div class='mid'><div class='nm'>风语转债 <span class='cd'>113643</span></div><div class='chips'><span class='chip warn'>强赎计数 12/15，可能随时公告</span></div></div><div class='rt'><div class='a'>13.0亿</div></div></div><div class='row ex'><div class='rk'>19</div><div class='mid'><div class='nm'>豪美转债 <span class='cd'>127053</span></div><div class='chips'><span class='chip warn'>强赎计数 11/15，可能随时公告</span></div></div><div class='rt'><div class='a'>7.9亿</div></div></div></div>
+<div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
+<details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0"><div class='empty'>暂无（收盘模式自动记录）</div></div></details>
+<div class="sec">说明</div>
+<details><summary>V3 是什么</summary><div class="in">
+数据、候选条件、仓位档位与 <a href="../cb-signal/">旧页面</a> 完全一致（成交额前 10 且近 3 日 ≥2 天上榜 + gap&gt;0 + 溢价率&gt;MA5，剔除强赎与涨停），仅把排序模型从 48 因子升级为 <b>68 因子</b>：新增 4 个转债因子（溢价率 60 日 z、成交额 60 日 z、5 日动量、gap 3 日均值）和 16 个正股因子（真涨幅、跳空、日内强度、尾盘位置、振幅、上影线、量比、换手、5/20 日动量、距 20 日高点、涨停封板/触板、近 5 日板数等，来自腾讯正股日K）<br>
+本地全历史回测（walk-forward 严格样本外 2024-26，扣 4bp、涨停买不进）：V3 年化 59.5% / 夏普 3.01 / 回撤 −4.2%，旧模型版 56.0% / 2.92 / −4.3%。正股因子里单因子 IC 最强的三个：正股当日量比（−0.088，爆量=分歧，隔夜差）、正股收盘封板（池化 +0.077）、20 日动量（+0.02）。加仓档位为事后选定，实盘预期请打折<br>
+模型文件 cb-signal-v3/model/lgb.txt，训练数据至 2026-12-08；建议与旧模型同季度节奏重训（本地 an_cb_train_v3.py）</div></details>
+<details><summary>指标怎么看</summary><div class="in">
+<b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
+<b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
+<b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
+蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = V3 入选<br>
+<b>V3 仓位</b>：模型分 &gt;+0.2% 给 60%，普通 40%，&lt;0 给 33%，当日合计 ≤100%<br>
+<b>模型分</b> = V3 模型预测的次日开盘净收益（如 +0.30% = 预计收盘买、明早开盘卖净赚 0.3%）。用于排序与定仓位，不代表确定收益<br>
+<b>⚠ 公告</b>：正股近 7 天公告，标题含转债、转股、下修、赎回、回售、质押、减持、异常波动、问询、立案、停牌等的标红，买前务必点开看<br>
+<b>我的结算</b>：勾选后按当日收盘买、次日开盘卖自动结算；记录存本机浏览器（与旧页面互相独立），换手机或清缓存会丢失</div></details>
+<details><summary>数据与更新</summary><div class="in">
+页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
+定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
+数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
+<details><summary>风险提示</summary><div class="in">V3 相对旧模型的样本外增量（+3.5pp 年化）主要来自约 1% 的换手差异，统计证据较薄，可能随市场结构变化消失；其余风险同旧页面：盘后突发公告、低溢价单笔大亏、高价高溢价波动、回测不代表未来。仅供研究参考。</div></details>
+</div>
+<div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
+<div id="cht"></div>
+<details style="margin:0 12px 20px"><summary>图表说明</summary><div class="in">
+双指缩放 / 左右拖动，点图查看数值<br>
+<b>溢价率</b>：紫色实线为转股溢价率，橙/蓝/灰虚线为 5/10/20 日均线<br>
+<b>开盘涨跌</b>：柱子画在实际开盘日；黑框 = 前一日转债强于正股<br>
+<b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
+<b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
+<script>var D={"date":"2026-12-10","qtime":"16:15","mode":"close","top":10,"npick":3,"gen":"202612102342","cost":0.0004,"mhi":0.002,"mw":[0.6,0.4,0.3333333333333333],"lim":0.195,"mtrain":"2026-12-08","rows":[{"code":"127080","name":"声迅转债","bsym":"sz127080","ssym":"sz003004","cp":28.94,"price":296.6,"r_cb":0.174653,"r_stk":0.1,"amount":5228060000,"premium":110.899,"young":false,"ph":[["2026-12-04",68.346,19],["2026-12-07",88.773,42],["2026-12-08",97.553,22],["2026-12-09",97.496,20],["2026-12-10",110.899,1]],"stat":{"n":31,"win":0.323,"avg":-0.2,"b_raw":1.42,"p":0.418,"b":1.51,"kelly":0.034,"pos":0.083},"ms":0.00288,"ann":[]},{"code":"123176","name":"精测转2","bsym":"sz123176","ssym":"sz300567","cp":64.51,"price":247.9,"r_cb":0.039461,"r_stk":0.053747,"amount":5227100000,"premium":28.657,"young":false,"ph":[["2026-12-04",24.477,9],["2026-12-07",27.02,9],["2026-12-08",31.459,8],["2026-12-09",30.425,10],["2026-12-10",28.657,2]],"stat":{"n":22,"win":0.409,"avg":-0.005,"b_raw":1.43,"p":0.471,"b":1.45,"kelly":0.108,"pos":0.167},"ms":0.00089,"ann":[["12-04 17:25","武汉精测电子集团股份有限公司关于为子公司向银行申请授信提供担保的进展公告",0,"https://data.eastmoney.com/notices/detail/300567/AN202612041832384817.html"],["12-04 16:53","武汉精测电子集团股份有限公司关于控股股东、实际控制人部分股权质押的公告",1,"https://data.eastmoney.com/notices/detail/300567/AN202612041832382681.html"]]},{"code":"118058","name":"微导转债","bsym":"sh118058","ssym":"sh688147","cp":33.29,"price":282.965,"r_cb":-0.014361,"r_stk":-0.00635,"amount":5207300000,"premium":39.99,"young":false,"ph":[["2026-12-04",28.611,3],["2026-12-07",32.396,2],["2026-12-08",38.876,2],["2026-12-09",41.128,4],["2026-12-10",39.99,3]],"stat":{"n":30,"win":0.467,"avg":0.202,"b_raw":1.38,"p":0.492,"b":1.41,"kelly":0.13,"pos":0.202},"ms":0.00149,"ann":[]},{"code":"118007","name":"山石转债","bsym":"sh118007","ssym":"sh688030","cp":16.5,"price":153.925,"r_cb":0.037,"r_stk":0.072302,"amount":4380120000,"premium":25.918,"young":false,"ph":[["2026-12-04",25.493,2],["2026-12-07",29.565,7],["2026-12-08",28.441,18],["2026-12-09",30.204,2],["2026-12-10",25.918,4]],"stat":{"n":23,"win":0.696,"avg":0.169,"b_raw":0.76,"p":0.595,"b":1.17,"kelly":0.249,"pos":0.333},"ms":0.00242,"ann":[["12-03 19:06","关于股票交易风险提示性公告",1,"https://data.eastmoney.com/notices/detail/688030/AN202612031832347343.html"]]},{"code":"123267","name":"珂玛转债","bsym":"sz123267","ssym":"sz301611","cp":97.47,"price":147.891,"r_cb":0.014335,"r_stk":0.102024,"amount":3885170000,"premium":83.817,"young":false,"ph":[["2026-12-04",100.913,36],["2026-12-07",110.487,63],["2026-12-08",106.696,56],["2026-12-09",99.708,11],["2026-12-10",83.817,5]],"stat":{"n":18,"win":0.389,"avg":-0.003,"b_raw":1.56,"p":0.469,"b":1.57,"kelly":0.131,"pos":0.203},"ms":-0.00353,"ann":[["12-10 19:13","关于珂玛转债暂停转股的提示性公告",1,"https://data.eastmoney.com/notices/detail/301611/AN202612101832586021.html"],["12-10 19:13","关于筹划发行股份、可转换公司债券及支付现金购买资产并募集配套资金事项的停牌公告",1,"https://data.eastmoney.com/notices/detail/301611/AN202612101832586024.html"],["12-09 16:53","关于为子公司提供担保的进展公告",0,"https://data.eastmoney.com/notices/detail/301611/AN202612091832524962.html"]]},{"code":"111012","name":"福新转债","bsym":"sh111012","ssym":"sh605488","cp":11.11,"price":625.795,"r_cb":-0.000474,"r_stk":-0.002887,"amount":2360200000,"premium":43.767,"young":false,"ph":[["2026-12-04",49.41,6],["2026-12-07",49.222,1],["2026-12-08",45.817,1],["2026-12-09",43.42,8],["2026-12-10",43.767,6]],"stat":{"n":26,"win":0.654,"avg":1.205,"b_raw":3.31,"p":0.581,"b":2.29,"kelly":0.397,"pos":0.333},"ms":-0.00069,"ann":[["12-10 16:46","福莱新材关于转让子公司部分股权暨关联交易的进展公告",0,"https://data.eastmoney.com/notices/detail/605488/AN202612101832580364.html"],["12-10 16:46","福莱新材关于为控股子公司提供担保的进展公告",0,"https://data.eastmoney.com/notices/detail/605488/AN202612101832580365.html"],["12-10 16:14","投资者关系活动记录表(2026年12月10日)",0,"https://data.eastmoney.com/notices/detail/605488/AN202612101832576315.html"],["12-04 16:52","福莱新材第三届董事会第四十次会议决议公告",0,"https://data.eastmoney.com/notices/detail/605488/AN202612041832382597.html"],["12-04 16:52","福莱新材关于召开2026年第六次临时股东会的通知",0,"https://data.eastmoney.com/notices/detail/605488/AN202612041832382596.html"],["12-04 16:52","公司章程",0,"https://data.eastmoney.com/notices/detail/605488/AN202612041832382595.html"],["12-04 16:52","福莱新材关于变更公司经营范围及修订《公司章程》的公告",0,"https://data.eastmoney.com/notices/detail/605488/AN202612041832382598.html"],["12-03 17:24","福莱新材关于为控股子公司提供担保的进展公告",0,"https://data.eastmoney.com/notices/detail/605488/AN202612031832343794.html"]]},{"code":"123270","name":"盛德转债","bsym":"sz123270","ssym":"sz300881","cp":53.43,"price":176.64,"r_cb":-0.2,"r_stk":-0.019692,"amount":1981520000,"premium":312.134,"young":false,"ph":[["2026-12-04",559.157,5],["2026-12-07",570.728,13],["2026-12-08",557.747,10],["2026-12-09",405.023,5],["2026-12-10",312.134,7]],"stat":{"n":22,"win":0.591,"avg":0.347,"b_raw":1.29,"p":0.548,"b":1.46,"kelly":0.239,"pos":0.333},"ms":-0.00179,"ann":[["12-10 20:38","关于控股股东及实际控制人可转债持有比例变动达10%暨权益变动触及1%整数倍的提示性公告",1,"https://data.eastmoney.com/notices/detail/300881/AN202612101832587608.html"],["12-10 20:36","可转债交易严重异常波动公告",1,"https://data.eastmoney.com/notices/detail/300881/AN202612101832587572.html"],["12-10 20:36","关于公司控股股东、实际控制人可转债持有比例变动达到10%的公告",1,"https://data.eastmoney.com/notices/detail/300881/AN202612101832587573.html"],["12-08 16:09","关于控股股东、实际控制人可转换公司债券解除质押的公告",1,"https://data.eastmoney.com/notices/detail/300881/AN202612081832481217.html"],["12-04 16:37","关于回购股份事项前十名股东和前十名无限售条件股东持股情况的公告",0,"https://data.eastmoney.com/notices/detail/300881/AN202612041832381696.html"],["12-03 19:21","盛德鑫泰新材料股份有限公司关于盛德转债开始转股的提示性公告",1,"https://data.eastmoney.com/notices/detail/300881/AN202612031832347693.html"]]},{"code":"123255","name":"鼎龙转债","bsym":"sz123255","ssym":"sz300054","cp":28.38,"price":318.799,"r_cb":-0.008466,"r_stk":0.018768,"amount":1810980000,"premium":37.751,"young":false,"ph":[["2026-12-04",38.349,13],["2026-12-07",38.146,16],["2026-12-08",41.41,17],["2026-12-09",41.535,13],["2026-12-10",37.751,8]],"stat":{"n":24,"win":0.583,"avg":0.697,"b_raw":1.8,"p":0.546,"b":1.73,"kelly":0.285,"pos":0.333},"ms":-0.00052,"ann":[["12-08 18:06","关于新增回购专用证券账户的公告",0,"https://data.eastmoney.com/notices/detail/300054/AN202612081832487779.html"],["12-07 16:53","关于取得金融机构股票回购贷款承诺函的公告",0,"https://data.eastmoney.com/notices/detail/300054/AN202612071832448784.html"]]},{"code":"123273","name":"三江转债","bsym":"sz123273","ssym":"sz301059","cp":14.43,"price":333.542,"r_cb":-0.117614,"r_stk":0.021127,"amount":1749200000,"premium":374.188,"young":false,"ph":[["2026-12-04",461.723,8],["2026-12-07",508.643,4],["2026-12-08",479.166,3],["2026-12-09",448.746,7],["2026-12-10",374.188,9]],"stat":{"n":18,"win":0.5,"avg":0.268,"b_raw":1.59,"p":0.511,"b":1.59,"kelly":0.203,"pos":0.333},"ms":-0.00443,"ann":[]},{"code":"118061","name":"茂莱转债","bsym":"sh118061","ssym":"sh688502","cp":364.15,"price":179.423,"r_cb":-0.019787,"r_stk":-0.032841,"amount":1732790000,"premium":30.197,"young":false,"ph":[["2026-12-04",24.788,1],["2026-12-07",39.713,11],["2026-12-08",36.244,16],["2026-12-09",28.463,1],["2026-12-10",30.197,10]],"stat":{"n":20,"win":0.55,"avg":0.273,"b_raw":1.38,"p":0.53,"b":1.51,"kelly":0.219,"pos":0.333},"ms":-0.00168,"ann":[["12-04 17:30","关于首次公开发行股票募集资金专户注销的公告",0,"https://data.eastmoney.com/notices/detail/688502/AN202612041832385031.html"]]},{"code":"118064","name":"联瑞转债","bsym":"sh118064","ssym":"sh688300","cp":48.5,"price":243.306,"r_cb":-0.021885,"r_stk":0.003037,"amount":1690710000,"premium":42.896,"young":false,"ph":[["2026-12-04",41.194,14],["2026-12-07",44.463,17],["2026-12-08",45.898,9],["2026-12-09",46.537,16],["2026-12-10",42.896,11]],"stat":{"n":26,"win":0.462,"avg":0.803,"b_raw":2.81,"p":0.491,"b":2.16,"kelly":0.256,"pos":0.333},"ms":-0.00095,"ann":[]},{"code":"123241","name":"欧通转债","bsym":"sz123241","ssym":"sz300870","cp":30.8,"price":385.49,"r_cb":0.005614,"r_stk":0.001437,"amount":1510180000,"premium":31.064,"young":false,"ph":[["2026-12-04",26.341,11],["2026-12-07",32.892,8],["2026-12-08",30.727,6],["2026-12-09",30.52,12],["2026-12-10",31.064,12]],"stat":{"n":23,"win":0.304,"avg":-0.386,"b_raw":1.47,"p":0.425,"b":1.36,"kelly":0.001,"pos":0.083},"ms":-0.00177,"ann":[["12-07 17:58","关于新增回购专用证券账户的公告",0,"https://data.eastmoney.com/notices/detail/300870/AN202612071832451706.html"],["12-07 17:58","深圳欧陆通电子股份有限公司回购股份报告书",0,"https://data.eastmoney.com/notices/detail/300870/AN202612071832451721.html"],["12-04 15:59","2026年11月30日-12月4日投资者关系活动记录表",0,"https://data.eastmoney.com/notices/detail/300870/AN202612041832379164.html"]]},{"code":"118071","name":"华峰转债","bsym":"sh118071","ssym":"sh688200","cp":335.33,"price":162.637,"r_cb":-0.003285,"r_stk":-0.005928,"amount":1274930000,"premium":101.997,"young":false,"ph":[["2026-12-04",102.969,35],["2026-12-07",109.921,33],["2026-12-08",107.842,39],["2026-12-09",101.461,41],["2026-12-10",101.997,13]],"stat":{"n":25,"win":0.56,"avg":0.294,"b_raw":1.23,"p":0.537,"b":1.41,"kelly":0.209,"pos":0.333},"ms":-0.00088,"ann":[["12-09 19:35","华峰测控2026年限制性股票激励计划实施考核管理办法",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531960.html"],["12-09 19:34","华峰测控董事会薪酬与考核委员会关于公司2026年限制性股票激励计划(草案)的核查意见",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531958.html"],["12-09 19:34","华峰测控关于使用部分暂时闲置募集资金进行现金管理的公告",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531962.html"],["12-09 19:34","华峰测控第三届董事会第二十七次会议决议公告",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531967.html"],["12-09 19:34","华峰测控独立董事提名人声明与承诺-叶陈刚",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531970.html"],["12-09 19:34","华峰测控2026年限制性股票激励计划(草案)",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531961.html"],["12-09 19:34","北京华峰测控技术股份有限公司董事会提名委员会关于第四届董事会董事候选人任职资格的审查意见20261208",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531972.html"],["12-09 19:34","独立董事候选人声明与承诺-叶陈刚",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531973.html"],["12-09 19:34","华峰测控2026年限制性股票激励计划(草案)摘要公告",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531965.html"],["12-09 19:34","华峰测控关于公司董事会换届选举的公告",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531969.html"],["12-09 19:34","中国国际金融股份有限公司关于北京华峰测控技术股份有限公司使用部分暂时闲置募集资金进行现金管理的核查意见",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531963.html"],["12-09 19:34","华峰测控独立董事提名人声明与承诺-高滨",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531957.html"],["12-09 19:34","华峰测控2026年限制性股票激励计划激励对象名单",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531964.html"],["12-09 19:34","华峰测控独立董事提名人声明与承诺-夏克金",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531971.html"],["12-09 19:34","独立董事候选人声明与承诺-夏克金",0,"https://data.eastmoney.com/notices/detail/688200/AN202612091832531968.html"]]},{"code":"111024","name":"澳弘转债","bsym":"sh111024","ssym":"sh605058","cp":33.35,"price":168.604,"r_cb":-0.020911,"r_stk":0.002527,"amount":1219810000,"premium":41.707,"young":false,"ph":[["2026-12-04",39.889,15],["2026-12-07",45.044,15],["2026-12-08",45.079,4],["2026-12-09",45.099,17],["2026-12-10",41.707,14]],"stat":{"n":22,"win":0.636,"avg":1.429,"b_raw":2.99,"p":0.568,"b":2.3,"kelly":0.379,"pos":0.333},"ms":-0.00195,"ann":[["12-07 15:32","澳弘电子2026年第三次临时股东会会议资料",0,"https://data.eastmoney.com/notices/detail/605058/AN202612071832442575.html"],["12-03 19:05","澳弘电子关于“澳弘转债”2026年付息的公告",0,"https://data.eastmoney.com/notices/detail/605058/AN202612031832347291.html"]]},{"code":"127037","name":"银轮转债","bsym":"sz127037","ssym":"sz002126","cp":10.27,"price":314.0,"r_cb":0.030184,"r_stk":0.04,"amount":1045870000,"premium":24.03,"young":false,"ph":[["2026-12-04",25.208,31],["2026-12-07",23.597,39],["2026-12-08",25.267,41],["2026-12-09",25.212,24],["2026-12-10",24.03,15]],"stat":{"n":19,"win":0.579,"avg":0.214,"b_raw":0.98,"p":0.541,"b":1.3,"kelly":0.188,"pos":0.333},"ms":-0.00065,"ann":[]},{"code":"110097","name":"天润转债","bsym":"sh110097","ssym":"sh600419","cp":8.19,"price":144.529,"r_cb":0.057372,"r_stk":0.060445,"amount":1034560000,"premium":18.369,"young":false,"ph":[["2026-12-04",17.139,104],["2026-12-07",13.703,106],["2026-12-08",14.185,93],["2026-12-09",18.713,96],["2026-12-10",18.369,16]],"stat":{"n":21,"win":0.429,"avg":0.036,"b_raw":1.75,"p":0.481,"b":1.78,"kelly":0.188,"pos":0.333},"ms":-0.00124,"ann":[]},{"code":"113677","name":"华懋转债","bsym":"sh113677","ssym":"sh603306","cp":33.66,"price":172.926,"r_cb":0.009056,"r_stk":0.019506,"amount":828290000,"premium":29.493,"young":false,"ph":[["2026-12-04",31.179,22],["2026-12-07",33.144,26],["2026-12-08",30.743,7],["2026-12-09",30.833,22],["2026-12-10",29.493,17]],"stat":{"n":24,"win":0.458,"avg":0.441,"b_raw":1.94,"p":0.491,"b":1.73,"kelly":0.197,"pos":0.333},"ms":-0.00063,"ann":[["12-09 15:47","华懋科技关于取得股票回购专项贷款承诺函的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612091832516671.html"],["12-09 15:47","华懋科技关于回购股份事项前十名股东和前十名无限售条件股东持股情况的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612091832516670.html"],["12-07 18:20","华懋科技关于2026年第二次以集中竞价交易方式回购公司股份方案的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612071832452675.html"],["12-07 18:20","华懋科技关于注销部分募集资金专用账户的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612071832452674.html"],["12-04 17:53","华懋科技关于召开2026年第三次临时股东会的通知",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386487.html"],["12-04 17:53","独立董事候选人声明与承诺-霍佳震",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386483.html"],["12-04 17:53","申港证券关于华懋科技向不特定对象发行可转换公司债券2026年第二次临时受托管理事务报告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386479.html"],["12-04 17:53","独立董事候选人声明与承诺-JOSEPHZHIFENGXIE(谢志峰)",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386489.html"],["12-04 17:53","独立董事候选人声明与承诺-党小安",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386485.html"],["12-04 17:53","华懋科技关于部分募投项目内部结构调整及延期的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386481.html"],["12-04 17:53","独立董事提名人声明与承诺-霍佳震",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386482.html"],["12-04 17:53","独立董事提名人声明与承诺-JOSEPHZHIFENGXIE(谢志峰)",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386484.html"],["12-04 17:53","申港证券关于华懋科技部分募集资金投资项目内部结构调整及延期的核查意见",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386490.html"],["12-04 17:53","华懋科技关于选举第七届董事会职工董事的公告",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386491.html"],["12-04 17:53","华懋科技第六届董事会提名委员会关于第七届董事会董事候选人任职资格的审查意见",0,"https://data.eastmoney.com/notices/detail/603306/AN202612041832386480.html"]]},{"code":"123272","name":"中汽转债","bsym":"sz123272","ssym":"sz301215","cp":5.94,"price":137.0,"r_cb":0.020104,"r_stk":0.013462,"amount":721850000,"premium":54.417,"young":false,"ph":[["2026-12-04",55.593,17],["2026-12-07",54.004,55],["2026-12-08",53.805,123],["2026-12-09",53.412,117],["2026-12-10",54.417,18]],"stat":{"n":19,"win":0.579,"avg":0.143,"b_raw":1.28,"p":0.541,"b":1.46,"kelly":0.227,"pos":0.333},"ms":-0.00085,"ann":[["12-04 15:47","关于全资子公司变更公司名称、注册资本并完成工商变更登记的公告",0,"https://data.eastmoney.com/notices/detail/301215/AN202612041832378201.html"],["12-03 19:03","关于中汽研汽车试验场股份有限公司2026年第一次临时股东会的法律意见书",0,"https://data.eastmoney.com/notices/detail/301215/AN202612031832347112.html"],["12-03 19:03","2026年第一次临时股东会决议公告",0,"https://data.eastmoney.com/notices/detail/301215/AN202612031832347114.html"]]},{"code":"118030","name":"睿创转债","bsym":"sh118030","ssym":"sh688002","cp":38.16,"price":390.324,"r_cb":-0.028569,"r_stk":-0.032698,"amount":710670000,"premium":22.208,"young":false,"ph":[["2026-12-04",22.456,34],["2026-12-07",20.355,29],["2026-12-08",21.69,31],["2026-12-09",21.689,25],["2026-12-10",22.208,19]],"stat":{"n":23,"win":0.391,"avg":-0.36,"b_raw":0.77,"p":0.462,"b":1.19,"kelly":0.01,"pos":0.083},"ms":-0.00133,"ann":[]},{"code":"123283","name":"丰茂转债","bsym":"sz123283","ssym":"sz301459","cp":35.59,"price":168.43,"r_cb":-0.032011,"r_stk":0.007178,"amount":642540000,"premium":94.183,"young":false,"ph":[["2026-12-04",108.996,4],["2026-12-07",100.611,19],["2026-12-08",98.2,21],["2026-12-09",102.044,6],["2026-12-10",94.183,20]],"stat":{"n":16,"win":0.625,"avg":0.228,"b_raw":1.01,"p":0.555,"b":1.37,"kelly":0.229,"pos":0.333},"ms":-0.0011,"ann":[["12-09 17:28","关于首次公开发行前已发行股份上市流通的提示性公告",0,"https://data.eastmoney.com/notices/detail/301459/AN202612091832526525.html"],["12-09 17:26","东方证券股份有限公司关于浙江丰茂科技股份有限公司首次公开发行前已发行股份上市流通的核查意见",0,"https://data.eastmoney.com/notices/detail/301459/AN202612091832526445.html"],["12-07 18:55","东方证券股份有限公司关于浙江丰茂科技股份有限公司2027年度日常关联交易预计的核查意见",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454103.html"],["12-07 18:55","关于2027年度日常关联交易预计的公告",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454112.html"],["12-07 18:55","2026年第二次临时股东会决议公告",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454098.html"],["12-07 18:55","北京大成(上海)律师事务所关于浙江丰茂科技股份有限公司2026年第二次临时股东会的法律意见书",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454102.html"],["12-07 18:55","第三届董事会第一次会议决议公告",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454105.html"],["12-07 18:53","关于董事会换届完成暨聘任公司高级管理人员、证券事务代表、内审部门负责人的公告",0,"https://data.eastmoney.com/notices/detail/301459/AN202612071832454065.html"]]}]};
+var TOP=D.top,NPICK=D.npick,LASTQ=null;
+var TR=JSON.parse(localStorage.getItem('cb3Trades')||'[]'),KL={};
+function pc(x,d){if(x==null||isNaN(x))return '-';return (x>0?'+':'')+(x*100).toFixed(d==null?2:d)+'%';}
+function cl(x){return x>0?'up':(x<0?'dn':'');}
+function bj(){var n=new Date();return new Date(n.getTime()+(n.getTimezoneOffset()+480)*60000);}
+function trading(){var t=bj(),w=t.getDay(),m=t.getHours()*60+t.getMinutes();return w>0&&w<6&&((m>=555&&m<=692)||(m>=779&&m<=905));}
+function evalRows(qdate){
+  var rs=D.rows.slice().sort(function(a,b){return b.amount-a.amount;});
+  var n=0;
+  rs.forEach(function(r,i){
+    var prev=r.ph.filter(function(x){return x[0]<qdate;});
+    var p4=prev.slice(-4),p2=prev.slice(-2);
+    r.rank=i+1;
+    r.top_days=p2.filter(function(x){return x[2]!=null&&x[2]<=TOP;}).length+(r.rank<=TOP?1:0);
+    r.gap=r.r_cb-r.r_stk;
+    r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
+    r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim;
+  });
+  return rs;
+}
+function chips(r){
+  return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
+   '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
+   '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
+   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
+   ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
+}
+var OPEN={},WM={};
+function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
+function annHtml(r){
+  var a=r.ann||[];if(!a.length)return '';
+  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+'</div>';
+}
+function card(r,qd,inList){
+  var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
+  var f=function(v,d){return v==null?'-':v.toFixed(d);};
+  var ms=r.ms==null?'-':(r.ms>0?'+':'')+(r.ms*100).toFixed(2)+'%';
+  var inM=WM[r.code]!=null;
+  var tags='<span class="chip ok">V3模型</span>'+
+    '<span class="chip">模型分 <b class="'+cl(r.ms)+'">'+ms+'</b></span>'+
+    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'');
+  var kv='<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+     '<div class="pos"><span>V3仓位</span><b>'+(inM?Math.round(WM[r.code]*100)+'%':'-')+'</b></div>'+
+     '<div class="pos"><span>gap</span><b class="'+cl(r.gap)+'">'+pc(r.gap,1)+'</b></div>';
+  return '<div class="pk'+(inM?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+    '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
+    '<div class="tags">'+tags+'</div>'+
+    '<div class="kv">'+kv+'</div>'+annHtml(r)+
+    '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
+    '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
+    (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
+}
+function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
+function draw(qdate,label){
+  LASTQ=[qdate,label];
+  var rs=evalRows(qdate);
+  WM={};
+  var mp=rs.filter(function(r){return r.cand&&r.ms!=null;}).sort(function(a,b){return b.ms-a.ms;}).slice(0,NPICK);
+  mp.forEach(function(r){WM[r.code]=r.ms>D.mhi?D.mw[0]:(r.ms<0?D.mw[2]:D.mw[1]);});
+  var ws=mp.map(function(r){return WM[r.code];}),tot=ws.reduce(function(a,b){return a+b;},0);
+  mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
+  document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
+    :'<div class="empty">暂无满足全部条件的转债</div>';
+  document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
+    return '<div class="row'+(WM[r.code]?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
+      '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
+      '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
+      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
+      (OPEN[r.code]?card(r,qdate,true):'');
+  }).join('');
+  document.getElementById('st').innerHTML=label;
+}
+function qfmt(s){return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);}
+function refresh(){
+  var syms=[];D.rows.forEach(function(r){syms.push(r.bsym,r.ssym);});
+  var sc=document.createElement('script');sc.charset='gbk';
+  sc.src='https://qt.gtimg.cn/q='+syms.join(',')+'&_='+Date.now();
+  sc.onload=function(){
+    var qt='';
+    D.rows.forEach(function(r){
+      var a=(window['v_'+r.bsym]||'').split('~'),s=(window['v_'+r.ssym]||'').split('~');
+      if(a.length<40||s.length<40)return;
+      var p=+a[3],pv=+a[4],sp=+s[3],spv=+s[4];
+      if(!(p>0&&pv>0&&sp>0&&spv>0))return;
+      r.price=p;r.r_cb=p/pv-1;r.r_stk=sp/spv-1;r.amount=+a[37]*1e4;
+      r.premium=(p/(100/r.cp*sp)-1)*100;if(a[30]>qt)qt=a[30];
+    });
+    sc.remove();
+    if(!qt)return;
+    var live=trading(),hm=qt.slice(8,10)+':'+qt.slice(10,12)+':'+qt.slice(12,14);
+    draw(qfmt(qt),'<span class="dot'+(live?' on':'')+'"></span>'+(live?'实时 ':'行情 ')+qfmt(qt).slice(5)+' '+hm);
+  };
+  document.head.appendChild(sc);
+}
+draw(D.date,'<span class="dot"></span>定时快照 '+D.date.slice(5)+' '+D.qtime);
+refresh();
+setInterval(function(){if(trading())refresh();},15000);
+function saveTR(){localStorage.setItem('cb3Trades',JSON.stringify(TR));}
+function tick(code,name,sym,d,on){
+  TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
+  if(on)TR.push({d:d,code:code,name:name,sym:sym});
+  saveTR();mine();drawAgain();
+}
+function untick(i){if(confirm('删除这条记录？')){TR.splice(i,1);saveTR();mine();drawAgain();}}
+function drawAgain(){if(LASTQ)draw(LASTQ[0],LASTQ[1]);}
+function kline(sym,cb){
+  if(KL[sym])return cb(KL[sym]);
+  var v='kl_'+sym,s=document.createElement('script');
+  s.src='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?_var='+v+'&param='+sym+',day,,,120,&r='+Date.now();
+  s.onload=function(){try{KL[sym]=window[v].data[sym].day;}catch(e){KL[sym]=[];}s.remove();cb(KL[sym]);};
+  s.onerror=function(){s.remove();cb([]);};
+  document.head.appendChild(s);
+}
+function mine(){
+  var el=document.getElementById('mine');
+  if(!TR.length){el.innerHTML='<div class="empty">还没有记录；在V3入选卡片里勾选即可记入</div>';return;}
+  var todo=TR.filter(function(x){return x.s==null;}),left=todo.length;
+  var fin=function(){
+    var done=TR.filter(function(x){return x.s!=null;});
+    var html='';
+    if(done.length){
+      var net=done.map(function(x){return x.s/x.b-1-D.cost;}),win=net.filter(function(v){return v>0;}).length;
+      var avg=net.reduce(function(a,b){return a+b;},0)/net.length,cum=net.reduce(function(a,v){return a*(1+v);},1)-1;
+      html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span>累计(复利)</span></div></div>';
+    }
+    html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
+      TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
+        var x=p[0],r=x.s!=null?x.s/x.b-1-D.cost:null;
+        return '<tr><td>'+x.d.slice(5)+'</td><td>'+x.name+'</td><td>'+(x.b?x.b.toFixed(2):'待收盘')+'</td><td>'+(x.s!=null?x.s.toFixed(2):'待开盘')+
+          '</td><td class="'+cl(r)+'">'+(r==null?'-':pc(r))+'</td><td class="del" onclick="untick('+p[1]+')">×</td></tr>';
+      }).join('')+'</table>';
+    el.innerHTML=html;
+  };
+  if(!left)return fin();
+  todo.forEach(function(x){
+    kline(x.sym,function(k){
+      var i=k.findIndex(function(r){return r[0]===x.d;});
+      var t=bj(),today=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
+      var closed=x.d<today||t.getHours()*60+t.getMinutes()>=900;
+      if(i>=0&&closed)x.b=+k[i][2];
+      if(i>=0&&k[i+1])x.s=+k[i+1][1];
+      saveTR();if(--left===0)fin();
+    });
+  });
+}
+mine();
+function hide(){document.getElementById('ov').style.display='none';}
+function show(code){
+  document.getElementById('ov').style.display='block';
+  var go=function(){chart(code);};
+  var load=function(){if(DATA)return go();
+    fetch('charts.json?v='+D.gen).then(function(r){return r.json();}).then(function(j){DATA=j;go();})
+     .catch(function(){document.getElementById('ovt').textContent='图表数据加载失败';});};
+  if(window.echarts)return load();
+  document.getElementById('ovt').textContent='加载中…';
+  var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';s.onload=load;document.head.appendChild(s);
+}
+
+function chart(code){
+  var d=DATA[code];
+  if(!d){document.getElementById('ovt').textContent=code+' 暂无图表数据';if(CH)CH.clear();return;}
+  document.getElementById('ovt').textContent=d.name+' '+code+' / '+d.sname+' '+d.scode;
+  if(!CH) CH=echarts.init(document.getElementById('cht'));
+  var n=d.dates.length, idx=[0,1,2,3,4,5];
+  var H=[[48,150],[220,110],[365,230],[630,230],[895,95],[1010,95]];
+  var tl=['转股溢价率%','开盘涨跌%（顶部=当日gap）',d.name+' 日K',d.sname+' 日K',
+          d.name+' 成交额(亿) / 换手%',d.sname+' 成交额(亿) / 换手%'];
+  var grid=H.map(function(h){return {left:46,right:44,top:h[0],height:h[1]};});
+  var title=H.map(function(h,i){return {text:tl[i],top:i?h[0]-20:0,left:i?46:6,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}};});
+  var xAxis=idx.map(function(i){return {type:'category',gridIndex:i,data:d.dates,boundaryGap:true,
+     position:i?'bottom':'top',axisLabel:{show:i===0,fontSize:10},axisTick:{show:i===0}};});
+  var ya=function(g,o){return Object.assign({type:'value',gridIndex:g,scale:true,splitNumber:3,axisLabel:{fontSize:10},splitLine:{lineStyle:{color:'#eee'}}},o||{});};
+  var orv=d.open_ret.filter(function(v){return v!==null;});
+  var top=Math.max.apply(null,orv.concat([1])), bot=Math.min.apply(null,orv.concat([0]));
+  var yAxis=[ya(0),ya(1,{scale:false,max:top*1.45+0.5,min:bot*1.3-0.5,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(0);}}}),
+     ya(2),ya(3),ya(4,{scale:false}),ya(4,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}}),
+     ya(5,{scale:false}),ya(5,{scale:false,position:'right',splitLine:{show:false},axisLabel:{color:'#1f77b4',fontSize:10}})];
+  var upc=function(k){return d[k].map(function(c){return c[1]>=c[0];});};
+  var cu=upc('cb'), su=upc('st');
+  var line=function(nm,arr,c,dash,y){return {name:nm,type:'line',xAxisIndex:y===undefined?0:y,yAxisIndex:y===undefined?0:y,data:arr,
+     symbol:dash?'none':'circle',symbolSize:3,lineStyle:{width:dash?1:1.6,type:dash?'dashed':'solid',color:c},itemStyle:{color:c}};};
+  var cdl=function(nm,arr,g){return {name:nm,type:'candlestick',xAxisIndex:g,yAxisIndex:g,data:arr,
+     itemStyle:{color:'#fff',color0:DN,borderColor:UP,borderColor0:DN}};};
+  var vol=function(arr,ups,g,y){return {name:'成交额',type:'bar',xAxisIndex:g,yAxisIndex:y,barWidth:'60%',
+     data:arr.map(function(v,i){return {value:v,itemStyle:{color:ups[i]?UP:DN,opacity:0.55}};})};};
+  var turn=function(arr,g,y){return {name:'换手%',type:'line',xAxisIndex:g,yAxisIndex:y,data:arr,symbolSize:3,
+     lineStyle:{width:1.2,color:'#1f77b4'},itemStyle:{color:'#1f77b4'}};};
+  var arrows={name:'盘中gap变化',type:'custom',xAxisIndex:0,yAxisIndex:0,z:5,
+     data:d.prem.map(function(v,i){var g=(d.intra||[])[i];return (v==null||g==null)?null:[i,v,g];}).filter(function(x){return x;}),
+     renderItem:function(params,api){
+       var p=api.coord([api.value(0),api.value(1)]),g=api.value(2);
+       var L=Math.max(6,Math.min(30,Math.abs(g)*3)),dir=g>=0?-1:1,c=g>=0?UP:DN,hw=3;
+       var tail=p[1]-dir*L/2,tip=p[1]+dir*L/2;
+       return {type:'group',children:[
+         {type:'line',shape:{x1:p[0],y1:tail,x2:p[0],y2:tip},style:{stroke:c,lineWidth:1.2}},
+         {type:'polyline',shape:{points:[[p[0]-hw,tip-dir*hw],[p[0],tip],[p[0]+hw,tip-dir*hw]]},style:{stroke:c,lineWidth:1.2,fill:null}}]};
+     },
+     tooltip:{trigger:'item',formatter:function(p){return d.dates[p.value[0]]+'<br>溢价率 '+p.value[1].toFixed(1)+'%<br>盘中gap变化 '+(p.value[2]>0?'+':'')+p.value[2].toFixed(1)+'%';}}};
+  var series=[Object.assign(line('溢价率',d.prem,'#9467bd'),{symbol:'none'}),arrows,line('MA5',d.ma5,'#ff7f0e',1),line('MA10',d.ma10,'#1f77b4',1),line('MA20',d.ma20,'#7f7f7f',1),
+    {name:'开盘涨跌',type:'bar',xAxisIndex:1,yAxisIndex:1,barWidth:'60%',data:d.open_ret.map(function(v,i){
+       return {value:v,itemStyle:{color:v>=0?UP:DN,borderColor:d.prev_gap[i]>0?'#000':'rgba(0,0,0,0)',borderWidth:1.2}};})},
+    {name:'gap',type:'scatter',xAxisIndex:1,yAxisIndex:1,symbolSize:0,silent:true,tooltip:{show:false},
+     data:d.gap.map(function(v,i){return v===null?null:{value:[i,top*1.2+0.3],label:{show:true,fontSize:9,
+       color:v>0?UP:DN,formatter:String(Math.round(v)).replace('-0','0')}};}).filter(function(x){return x;})},
+    cdl(d.name,d.cb,2),cdl(d.sname,d.st,3),
+    vol(d.cb_amt,cu,4,4),turn(d.cb_turn,4,5),vol(d.st_amt,su,5,6),turn(d.st_turn,5,7)];
+  CH.setOption({animation:false,title:title,grid:grid,xAxis:xAxis,yAxis:yAxis,series:series,
+    legend:{data:['溢价率','MA5','MA10','MA20'],top:0,right:4,itemWidth:16,itemHeight:6,itemGap:5,textStyle:{fontSize:10}},
+    tooltip:{trigger:'axis',axisPointer:{type:'cross'},confine:true,textStyle:{fontSize:11}},
+    axisPointer:{link:[{xAxisIndex:'all'}]},
+    dataZoom:[{type:'inside',xAxisIndex:idx,startValue:Math.max(0,n-30),endValue:n-1}]},true);
+  CH.resize();
+}
+</script>
+</body></html>
