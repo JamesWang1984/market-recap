@@ -1,0 +1,54 @@
+name: cb-signal-v3
+
+# V3 模型版可转债隔夜信号（cb-signal-v3/cb_signal_v3.py，68 因子）
+# 与 cb-signal 同节奏：14:25 / 14:40 / 14:50 盘中选债并推送；15:20 收盘记录、结算
+# 数据与候选逻辑复用 cb-signal（原文件零修改）；本 workflow 只提交 cb-signal-v3/ 下的变更
+on:
+  schedule:
+    - cron: '25 6 * * 1-5'
+    - cron: '40 6 * * 1-5'
+    - cron: '50 6 * * 1-5'
+    - cron: '20 7 * * 1-5'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cb-signal-v3
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'cb-jw-3l9tj1k4c6' }}
+      PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+      SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+      PAGE_URL: https://jameswang1984.github.io/market-recap/cb-signal-v3/
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: pip install -q pandas requests lightgbm
+
+      - name: 选债 / 记录（V3）
+        run: python cb-signal-v3/cb_signal_v3.py
+
+      - name: 提交结果（GitHub Pages 自动发布）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add cb-signal-v3
+          if git diff --cached --quiet; then echo "无变更"; exit 0; fi
+          git commit -q -m "cb-signal-v3 $(TZ=Asia/Shanghai date '+%F %H:%M')"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q origin main && exit 0
+            sleep 5
+          done
+          exit 1
