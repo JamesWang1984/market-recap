@@ -465,6 +465,17 @@ def watch_repo(date: str):
     return None
 
 
+def run_watch(date: str, no_notify: bool):
+    """执行盯梢并推送（无论交易日与否都要跑，fork 随时可能发生）"""
+    alert = watch_repo(date)
+    if alert:
+        print("[盯梢]", alert)
+        if not no_notify:
+            S.notify(f"⚠️ 仓库被关注 {date[5:]}", alert,
+                     f"{html.escape(alert)}<br><a href='{PAGE_URL3}'>V3页面</a>")
+    return alert
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
@@ -478,7 +489,8 @@ def main() -> int:
     qtime = today["qtime"].max()
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
     if date != now.strftime("%Y-%m-%d") and not a.force:
-        print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过")
+        print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过信号")
+        run_watch(date, a.no_notify)  # 非交易日也盯梢
         return 0
     today["risk"] = S.redeem_risk(today, date)
     t = S.evaluate(today, date)
@@ -521,12 +533,7 @@ def main() -> int:
         CM.save_market(date, today["r_cb"].median())
     render_v3(t, date, qtime, mode, charts)
 
-    alert = watch_repo(date)
-    if alert:
-        print("[盯梢]", alert)
-        if not a.no_notify:
-            S.notify(f"⚠️ 仓库被关注 {date[5:]}", alert,
-                     f"{html.escape(alert)}<br><a href='{PAGE_URL3}'>V3页面</a>")
+    run_watch(date, a.no_notify)
 
     if not a.no_notify:
         mpicks = t[t["mpick"]].sort_values("ms", ascending=False)
