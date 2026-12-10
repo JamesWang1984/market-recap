@@ -32,6 +32,7 @@ HIST3 = os.path.join(STATE3, "history.csv")
 PICKS3 = os.path.join(STATE3, "picks_v3.csv")
 NOTIFIED3 = os.path.join(STATE3, "notified.json")
 MARKET3 = os.path.join(STATE3, "market.csv")
+WATCH3 = os.path.join(STATE3, "watch.json")  # 仓库盯梢基线（fork/star/浏览量）
 PAGE3 = os.path.join(HERE, "index.html")
 LATEST3 = os.path.join(HERE, "latest.json")
 CHARTS3 = os.path.join(HERE, "charts.json")
@@ -424,6 +425,46 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
 
 
 # ---------------------------------------------------------------- 主流程
+def watch_repo(date: str):
+    """仓库盯梢：fork/star/浏览量突变检测。需要 GITHUB_TOKEN（Actions 里由 workflow 注入）。
+    基线存 state/watch.json，随 state 一起提交；有变化返回告警文本，否则 None。"""
+    tok = os.environ.get("GITHUB_TOKEN")
+    if not tok:
+        return None
+    import requests
+    H = {"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}
+    try:
+        meta = requests.get("https://api.github.com/repos/JamesWang1984/market-recap",
+                            headers=H, timeout=15).json()
+        cur = {"date": date, "forks": int(meta.get("forks_count") or 0),
+               "stars": int(meta.get("stargazers_count") or 0), "views": 0, "uniques": 0}
+    except Exception as e:
+        print("watch_repo 元信息失败：", e)
+        return None
+    try:  # 流量接口不可用时静默降级（只盯 fork/star）
+        tv = requests.get("https://api.github.com/repos/JamesWang1984/market-recap/traffic/views",
+                          headers=H, timeout=15).json()
+        cur["views"], cur["uniques"] = int(tv.get("count") or 0), int(tv.get("uniques") or 0)
+    except Exception:
+        pass
+    old = json.load(open(WATCH3, encoding="utf-8")) if os.path.exists(WATCH3) else None
+    if old:
+        al = []
+        if cur["forks"] > old.get("forks", 0):
+            al.append(f"被 fork +{cur['forks'] - old['forks']}（累计 {cur['forks']}）")
+        if cur["stars"] > old.get("stars", 0):
+            al.append(f"star +{cur['stars'] - old['stars']}（累计 {cur['stars']}）")
+        if cur["views"] - old.get("views", 0) >= 10:
+            al.append(f"14日浏览 +{cur['views'] - old['views']} 突增（{old['views']}→{cur['views']}）")
+        if al:
+            with open(WATCH3, "w", encoding="utf-8") as f:
+                json.dump(cur, f, ensure_ascii=False)
+            return f"{date[5:]}：" + "；".join(al)
+    with open(WATCH3, "w", encoding="utf-8") as f:
+        json.dump(cur, f, ensure_ascii=False)
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
@@ -479,6 +520,13 @@ def main() -> int:
         S.save_history(today, date)
         CM.save_market(date, today["r_cb"].median())
     render_v3(t, date, qtime, mode, charts)
+
+    alert = watch_repo(date)
+    if alert:
+        print("[盯梢]", alert)
+        if not a.no_notify:
+            S.notify(f"⚠️ 仓库被关注 {date[5:]}", alert,
+                     f"{html.escape(alert)}<br><a href='{PAGE_URL3}'>V3页面</a>")
 
     if not a.no_notify:
         mpicks = t[t["mpick"]].sort_values("ms", ascending=False)
