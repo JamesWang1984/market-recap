@@ -1,0 +1,515 @@
+# -*- coding: utf-8 -*-
+"""V3 模型版可转债隔夜信号（新页面，只增不改现有文件）
+
+数据源、候选逻辑、状态机全部复用 ../cb-signal/cb_signal.py（原文件零修改，仅 import）；
+区别仅在模型：V3 = 48 原因子 + 4 转债新因子 + 16 正股因子（共 68），
+模型文件在 cb-signal-v3/model/lgb.txt（本地 walk-forward 验证后提交）。
+
+状态与输出全部隔离在 cb-signal-v3/ 内；首次运行自动从 cb-signal/state 引导历史快照
+（只读复制，不改原文件）。页面 https://…/market-recap/cb-signal-v3/
+"""
+import argparse
+import datetime as dt
+import html
+import json
+import os
+import shutil
+import sys
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEGACY = os.path.join(os.path.dirname(HERE), "cb-signal")
+sys.path.insert(0, LEGACY)
+sys.path.insert(0, HERE)
+import cb_signal as S  # noqa: E402  原脚本（零修改复用）
+import cb_model as CM  # noqa: E402  原模型模块（路径打补丁指向 V3 模型）
+
+STATE3 = os.path.join(HERE, "state")
+MODEL3 = os.path.join(HERE, "model")
+HIST3 = os.path.join(STATE3, "history.csv")
+PICKS3 = os.path.join(STATE3, "picks_v3.csv")
+NOTIFIED3 = os.path.join(STATE3, "notified.json")
+MARKET3 = os.path.join(STATE3, "market.csv")
+PAGE3 = os.path.join(HERE, "index.html")
+LATEST3 = os.path.join(HERE, "latest.json")
+CHARTS3 = os.path.join(HERE, "charts.json")
+PAGE_URL3 = os.environ.get("PAGE_URL", "https://jameswang1984.github.io/market-recap/cb-signal-v3/")
+
+V2F = ["z60", "amt_z60", "r_cb5", "gap_ma3"]
+STKF = ["stk_r", "stk_oret", "stk_intra", "stk_clv", "stk_hir", "stk_upsh", "stk_amt_x20",
+        "stk_vol_x1", "stk_turn", "stk_r5", "stk_r20", "stk_off_hi", "stk_newhi20",
+        "stk_limit", "stk_near_lim", "stk_lim5"]
+
+
+def bootstrap():
+    os.makedirs(STATE3, exist_ok=True)
+    if not (os.path.exists(os.path.join(MODEL3, "lgb.txt")) and os.path.exists(os.path.join(MODEL3, "meta.json"))):
+        sys.exit("缺少 cb-signal-v3/model/{lgb.txt,meta.json}")
+    for dst, src in ((HIST3, os.path.join(LEGACY, "state", "history.csv")),
+                     (MARKET3, os.path.join(LEGACY, "state", "market.csv"))):
+        need = not os.path.exists(dst)
+        if dst == HIST3 and os.path.exists(dst):
+            try:
+                need = len(pd.read_csv(dst)) < 40
+            except Exception:
+                need = True
+        if need and os.path.exists(src):
+            shutil.copyfile(src, dst)
+            print(f"引导状态：{os.path.basename(src)} -> {dst}")
+
+
+bootstrap()
+# 路径打补丁：原模块函数在调用时读取这些模块全局
+S.HIST, S.PICKS, S.PICKS_M, S.NOTIFIED = HIST3, PICKS3, PICKS3, NOTIFIED3
+S.PAGE, S.LATEST, S.CHARTS, S.PAGE_URL = PAGE3, LATEST3, CHARTS3, PAGE_URL3
+CM.MODEL_DIR, CM.MARKET = MODEL3, MARKET3
+CM._BOOSTER, CM._META = None, None  # 强制按新 MODEL_DIR 加载
+
+
+# ---------------------------------------------------------------- V3 因子（20 个新增）
+def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, bad: set) -> pd.DataFrame:
+    """在 cb_model.features 的 48 因子之外补 4+16 个新因子；全部为 T 日收盘可知信息。"""
+    F = CM.features(t, a, h, S.KL, date, bad)
+    rows = {}
+    for idx, r in t.head(2 * S.TOP).iterrows():
+        f = {}
+        c = r["code"]
+        b, s = S.KL.get(c, (None, None))
+        # ---- 4 个转债新因子
+        try:  # z60：溢价率 60 日 z（东财历史 + 当日）
+            ph = S.premium_hist(c)
+            if ph:
+                ser = pd.Series({pd.Timestamp(k): v for k, v in ph.items()}).sort_index()
+                ser.loc[pd.Timestamp(date)] = r["premium"]
+                ser = ser.tail(61)
+                if len(ser) >= 41:
+                    base = ser.iloc[:-1].tail(60)
+                    sd = base.std()
+                    if sd == sd and sd > 0:
+                        f["z60"] = (ser.iloc[-1] - base.mean()) / max(sd, 0.05)
+        except Exception:
+            pass
+        try:  # amt_z60：成交额 60 日 z（腾讯日K + 盘中校准的成交额）
+            if b is not None and "amt" in b.columns and len(b) >= 41:
+                ser = b["amt"].tail(61)
+                base = ser.iloc[:-1].tail(60)
+                sd = base.std()
+                if sd == sd and sd > 1e-4:
+                    f["amt_z60"] = (ser.iloc[-1] - base.mean()) / sd
+        except Exception:
+            pass
+        try:  # r_cb5：5 日涨幅；gap_ma3：gap 3 日均值
+            if b is not None and len(b) >= 6:
+                f["r_cb5"] = b["close"].iloc[-1] / b["close"].iloc[-6] - 1
+            if b is not None and s is not None:
+                m = b[["date", "close"]].merge(s[["date", "close"]], on="date", how="inner")
+                if len(m) >= 4:
+                    rb = m["close"].pct_change()
+                    rs = m["close"].pct_change()
+                    gp = (rb - rs).dropna()
+                    if len(gp) >= 3:
+                        f["gap_ma3"] = gp.tail(3).mean()
+        except Exception:
+            pass
+        # ---- 16 个正股因子（腾讯日K，当日行为盘中最新值）
+        try:
+            if s is not None and len(s) >= 21:
+                rate = 0.20 if str(r["scode"])[:2] in ("30", "68") else 0.10
+                o, hi, lo, cl, vv = s["open"], s["high"], s["low"], s["close"], s["vol"]
+                pc_ = cl.shift(1)
+                stk_r = cl / pc_ - 1
+                f["stk_r"] = stk_r.iloc[-1]
+                f["stk_oret"] = (o / pc_ - 1).iloc[-1]
+                f["stk_intra"] = (cl / o - 1).iloc[-1]
+                rng = hi - lo
+                f["stk_clv"] = ((cl - lo) / rng.where(rng > 0)).clip(0, 1).iloc[-1]
+                f["stk_hir"] = ((hi - lo) / pc_).iloc[-1]
+                f["stk_upsh"] = ((hi - np.maximum(o, cl)) / cl).iloc[-1]
+                if "amt" in s.columns:
+                    base = s["amt"].shift(1).rolling(20, min_periods=10).mean().iloc[-1]
+                    if base == base and base > 0:
+                        f["stk_amt_x20"] = s["amt"].iloc[-1] / base
+                if len(vv) >= 2 and vv.iloc[-2] > 0:
+                    f["stk_vol_x1"] = vv.iloc[-1] / vv.iloc[-2]
+                if "turn" in s.columns:
+                    f["stk_turn"] = s["turn"].iloc[-1]
+                if len(cl) >= 6:
+                    f["stk_r5"] = cl.iloc[-1] / cl.iloc[-6] - 1
+                if len(cl) >= 21:
+                    f["stk_r20"] = cl.iloc[-1] / cl.iloc[-21] - 1
+                hi20 = hi.shift(1).rolling(20, min_periods=10).max().iloc[-1]
+                if hi20 == hi20:
+                    f["stk_off_hi"] = cl.iloc[-1] / hi20 - 1
+                    f["stk_newhi20"] = float(bool(hi.iloc[-1] > hi20))
+                lim = stk_r >= rate - 0.002
+                f["stk_limit"] = float(bool(lim.iloc[-1]))
+                f["stk_near_lim"] = float(bool(stk_r.iloc[-1] >= rate - 0.025 and not lim.iloc[-1]))
+                f["stk_lim5"] = float(lim.tail(5).sum())
+        except Exception:
+            pass
+        rows[idx] = f
+    E = pd.DataFrame.from_dict(rows, orient="index").reindex(F.index)
+    return pd.concat([F, E], axis=1)
+
+
+def score_v3(t, a, h, date, bad):
+    booster, meta = CM.load_model()
+    F = v3_features(t, a, h, date, bad)
+    if len(F) == 0:
+        return pd.Series(dtype=float), F
+    X = F.reindex(columns=meta["features"]).astype(float)
+    return pd.Series(booster.predict(X), index=F.index), F
+
+
+# ---------------------------------------------------------------- 页面（复用原 CSS/CHART_JS，V3 版交互）
+APP_JS_V3 = r"""
+var TOP=D.top,NPICK=D.npick,LASTQ=null;
+var TR=JSON.parse(localStorage.getItem('cb3Trades')||'[]'),KL={};
+function pc(x,d){if(x==null||isNaN(x))return '-';return (x>0?'+':'')+(x*100).toFixed(d==null?2:d)+'%';}
+function cl(x){return x>0?'up':(x<0?'dn':'');}
+function bj(){var n=new Date();return new Date(n.getTime()+(n.getTimezoneOffset()+480)*60000);}
+function trading(){var t=bj(),w=t.getDay(),m=t.getHours()*60+t.getMinutes();return w>0&&w<6&&((m>=555&&m<=692)||(m>=779&&m<=905));}
+function evalRows(qdate){
+  var rs=D.rows.slice().sort(function(a,b){return b.amount-a.amount;});
+  var n=0;
+  rs.forEach(function(r,i){
+    var prev=r.ph.filter(function(x){return x[0]<qdate;});
+    var p4=prev.slice(-4),p2=prev.slice(-2);
+    r.rank=i+1;
+    r.top_days=p2.filter(function(x){return x[2]!=null&&x[2]<=TOP;}).length+(r.rank<=TOP?1:0);
+    r.gap=r.r_cb-r.r_stk;
+    r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
+    r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim;
+  });
+  return rs;
+}
+function chips(r){
+  return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
+   '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
+   '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
+   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
+   ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
+}
+var OPEN={},WM={};
+function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
+function annHtml(r){
+  var a=r.ann||[];if(!a.length)return '';
+  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+'</div>';
+}
+function card(r,qd,inList){
+  var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
+  var f=function(v,d){return v==null?'-':v.toFixed(d);};
+  var ms=r.ms==null?'-':(r.ms>0?'+':'')+(r.ms*100).toFixed(2)+'%';
+  var inM=WM[r.code]!=null;
+  var tags='<span class="chip ok">V3模型</span>'+
+    '<span class="chip">模型分 <b class="'+cl(r.ms)+'">'+ms+'</b></span>'+
+    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'');
+  var kv='<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
+     '<div class="pos"><span>V3仓位</span><b>'+(inM?Math.round(WM[r.code]*100)+'%':'-')+'</b></div>'+
+     '<div class="pos"><span>gap</span><b class="'+cl(r.gap)+'">'+pc(r.gap,1)+'</b></div>';
+  return '<div class="pk'+(inM?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
+    '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
+    '<div class="tags">'+tags+'</div>'+
+    '<div class="kv">'+kv+'</div>'+annHtml(r)+
+    '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
+    '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
+    (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
+}
+function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
+function draw(qdate,label){
+  LASTQ=[qdate,label];
+  var rs=evalRows(qdate);
+  WM={};
+  var mp=rs.filter(function(r){return r.cand&&r.ms!=null;}).sort(function(a,b){return b.ms-a.ms;}).slice(0,NPICK);
+  mp.forEach(function(r){WM[r.code]=r.ms>D.mhi?D.mw[0]:(r.ms<0?D.mw[2]:D.mw[1]);});
+  var ws=mp.map(function(r){return WM[r.code];}),tot=ws.reduce(function(a,b){return a+b;},0);
+  mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
+  document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
+    :'<div class="empty">暂无满足全部条件的转债</div>';
+  document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
+    return '<div class="row'+(WM[r.code]?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
+      '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
+      '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
+      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
+      (OPEN[r.code]?card(r,qdate,true):'');
+  }).join('');
+  document.getElementById('st').innerHTML=label;
+}
+function qfmt(s){return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);}
+function refresh(){
+  var syms=[];D.rows.forEach(function(r){syms.push(r.bsym,r.ssym);});
+  var sc=document.createElement('script');sc.charset='gbk';
+  sc.src='https://qt.gtimg.cn/q='+syms.join(',')+'&_='+Date.now();
+  sc.onload=function(){
+    var qt='';
+    D.rows.forEach(function(r){
+      var a=(window['v_'+r.bsym]||'').split('~'),s=(window['v_'+r.ssym]||'').split('~');
+      if(a.length<40||s.length<40)return;
+      var p=+a[3],pv=+a[4],sp=+s[3],spv=+s[4];
+      if(!(p>0&&pv>0&&sp>0&&spv>0))return;
+      r.price=p;r.r_cb=p/pv-1;r.r_stk=sp/spv-1;r.amount=+a[37]*1e4;
+      r.premium=(p/(100/r.cp*sp)-1)*100;if(a[30]>qt)qt=a[30];
+    });
+    sc.remove();
+    if(!qt)return;
+    var live=trading(),hm=qt.slice(8,10)+':'+qt.slice(10,12)+':'+qt.slice(12,14);
+    draw(qfmt(qt),'<span class="dot'+(live?' on':'')+'"></span>'+(live?'实时 ':'行情 ')+qfmt(qt).slice(5)+' '+hm);
+  };
+  document.head.appendChild(sc);
+}
+draw(D.date,'<span class="dot"></span>定时快照 '+D.date.slice(5)+' '+D.qtime);
+refresh();
+setInterval(function(){if(trading())refresh();},15000);
+function saveTR(){localStorage.setItem('cb3Trades',JSON.stringify(TR));}
+function tick(code,name,sym,d,on){
+  TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
+  if(on)TR.push({d:d,code:code,name:name,sym:sym});
+  saveTR();mine();drawAgain();
+}
+function untick(i){if(confirm('删除这条记录？')){TR.splice(i,1);saveTR();mine();drawAgain();}}
+function drawAgain(){if(LASTQ)draw(LASTQ[0],LASTQ[1]);}
+function kline(sym,cb){
+  if(KL[sym])return cb(KL[sym]);
+  var v='kl_'+sym,s=document.createElement('script');
+  s.src='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?_var='+v+'&param='+sym+',day,,,120,&r='+Date.now();
+  s.onload=function(){try{KL[sym]=window[v].data[sym].day;}catch(e){KL[sym]=[];}s.remove();cb(KL[sym]);};
+  s.onerror=function(){s.remove();cb([]);};
+  document.head.appendChild(s);
+}
+function mine(){
+  var el=document.getElementById('mine');
+  if(!TR.length){el.innerHTML='<div class="empty">还没有记录；在V3入选卡片里勾选即可记入</div>';return;}
+  var todo=TR.filter(function(x){return x.s==null;}),left=todo.length;
+  var fin=function(){
+    var done=TR.filter(function(x){return x.s!=null;});
+    var html='';
+    if(done.length){
+      var net=done.map(function(x){return x.s/x.b-1-D.cost;}),win=net.filter(function(v){return v>0;}).length;
+      var avg=net.reduce(function(a,b){return a+b;},0)/net.length,cum=net.reduce(function(a,v){return a*(1+v);},1)-1;
+      html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span>累计(复利)</span></div></div>';
+    }
+    html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
+      TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
+        var x=p[0],r=x.s!=null?x.s/x.b-1-D.cost:null;
+        return '<tr><td>'+x.d.slice(5)+'</td><td>'+x.name+'</td><td>'+(x.b?x.b.toFixed(2):'待收盘')+'</td><td>'+(x.s!=null?x.s.toFixed(2):'待开盘')+
+          '</td><td class="'+cl(r)+'">'+(r==null?'-':pc(r))+'</td><td class="del" onclick="untick('+p[1]+')">×</td></tr>';
+      }).join('')+'</table>';
+    el.innerHTML=html;
+  };
+  if(!left)return fin();
+  todo.forEach(function(x){
+    kline(x.sym,function(k){
+      var i=k.findIndex(function(r){return r[0]===x.d;});
+      var t=bj(),today=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
+      var closed=x.d<today||t.getHours()*60+t.getMinutes()>=900;
+      if(i>=0&&closed)x.b=+k[i][2];
+      if(i>=0&&k[i+1])x.s=+k[i+1][1];
+      saveTR();if(--left===0)fin();
+    });
+  });
+}
+mine();
+function hide(){document.getElementById('ov').style.display='none';}
+function show(code){
+  document.getElementById('ov').style.display='block';
+  var go=function(){chart(code);};
+  var load=function(){if(DATA)return go();
+    fetch('charts.json?v='+D.gen).then(function(r){return r.json();}).then(function(j){DATA=j;go();})
+     .catch(function(){document.getElementById('ovt').textContent='图表数据加载失败';});};
+  if(window.echarts)return load();
+  document.getElementById('ovt').textContent='加载中…';
+  var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';s.onload=load;document.head.appendChild(s);
+}
+"""
+
+
+def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = None):
+    charts = charts or {}
+    h = S.load_hist().dropna(subset=["amount", "premium"])
+    ex = t.attrs.get("excluded", pd.DataFrame(columns=["code", "name", "risk", "amount", "rank_all"]))
+    h = h[~h["code"].isin(set(ex["code"]))]
+    h["hrank"] = h.groupby("date")["amount"].rank(ascending=False, method="first")
+    h = h[h["date"].isin(sorted(h["date"].unique())[-5:])].sort_values("date")
+    ph = {c: [[d, round(p, 3), int(k)] for d, p, k in zip(g["date"], g["premium"], g["hrank"])]
+          for c, g in h.groupby("code")}
+    rows = []
+    for _, r in t.head(2 * S.TOP).iterrows():
+        rows.append(dict(code=r["code"], name=r["name"], bsym=r["bsym"], ssym=r["ssym"], cp=round(r["conv_price"], 4),
+                         price=r["price"], r_cb=round(r["r_cb"], 6), r_stk=round(r["r_stk"], 6), amount=round(r["amount"]),
+                         premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
+                         stat=charts.get(r["code"], {}).get("stat"),
+                         ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
+    mi = CM.meta_info()
+    data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=S.TOP, npick=S.N_PICK,
+                gen=f"{dt.datetime.now(S.TZ):%Y%m%d%H%M}", cost=S.COST, mhi=S.MODEL_HI, mw=list(S.MODEL_W),
+                lim=S.LIMIT_UP, mtrain=mi.get("train_end", "-"), rows=rows)
+    if t.attrs.get("redeem_ok") is False:
+        excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
+    elif len(ex):
+        excl = "<div class='box'>" + "".join(
+            f"<div class='row ex'><div class='rk'>{int(r['rank_all'])}</div><div class='mid'><div class='nm'>{html.escape(r['name'])} "
+            f"<span class='cd'>{r['code']}</span></div><div class='chips'><span class='chip warn'>{html.escape(r['risk'])}</span></div></div>"
+            f"<div class='rt'><div class='a'>{r['amount'] / 1e8:.1f}亿</div></div></div>" for _, r in ex.iterrows()) + "</div>"
+    else:
+        excl = "<div class='empty'>成交前 20 中无强赎/临近到期风险</div>"
+
+    def record(path):
+        done = S.load_picks(path).dropna(subset=["ret"])
+        if not len(done):
+            return "<div class='empty'>暂无（收盘模式自动记录）</div>"
+        net = done["ret"] - S.COST
+        cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
+        return (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
+                f"<div><b class=\"{'up' if net.mean() > 0 else 'dn'}\">{net.mean() * 100:+.2f}%</b><span>单笔均值</span></div>"
+                f"<div><b class=\"{'up' if cum > 0 else 'dn'}\">{cum:+.1%}</b><span>等权累计</span></div></div>"
+                "<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr>" + "".join(
+                    f"<tr><td>{r['date'][5:]}</td><td>{html.escape(r['name'])}</td><td>{r['close']:.2f}</td>"
+                    f"<td>{r['next_open']:.2f}</td><td class=\"{'up' if r['ret'] > 0 else 'dn'}\">{S.pct(r['ret'])}</td></tr>"
+                    for _, r in done.tail(20).iloc[::-1].iterrows()) + "</table>")
+
+    stat_m = record(PICKS3)
+    stage = "盘中预选" if mode == "signal" else "收盘确认"
+    page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
+<title>转债隔夜信号 V3</title><style>{S.APP_CSS}</style></head><body>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型（68 因子）</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
+<div class="wrap">
+<div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
+<div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
+<div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
+<details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>
+<div class="sec">说明</div>
+<details><summary>V3 是什么</summary><div class="in">
+数据、候选条件、仓位档位与 <a href="../cb-signal/">旧页面</a> 完全一致（成交额前 10 且近 3 日 ≥2 天上榜 + gap&gt;0 + 溢价率&gt;MA5，剔除强赎与涨停），仅把排序模型从 48 因子升级为 <b>68 因子</b>：新增 4 个转债因子（溢价率 60 日 z、成交额 60 日 z、5 日动量、gap 3 日均值）和 16 个正股因子（真涨幅、跳空、日内强度、尾盘位置、振幅、上影线、量比、换手、5/20 日动量、距 20 日高点、涨停封板/触板、近 5 日板数等，来自腾讯正股日K）<br>
+本地全历史回测（walk-forward 严格样本外 2024-26，扣 4bp、涨停买不进）：V3 年化 59.5% / 夏普 3.01 / 回撤 −4.2%，旧模型版 56.0% / 2.92 / −4.3%。正股因子里单因子 IC 最强的三个：正股当日量比（−0.088，爆量=分歧，隔夜差）、正股收盘封板（池化 +0.077）、20 日动量（+0.02）。加仓档位为事后选定，实盘预期请打折<br>
+模型文件 cb-signal-v3/model/lgb.txt，训练数据至 {mi.get("train_end", "-")}；建议与旧模型同季度节奏重训（本地 an_cb_train_v3.py）</div></details>
+<details><summary>指标怎么看</summary><div class="in">
+<b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
+<b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
+<b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
+蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = V3 入选<br>
+<b>V3 仓位</b>：模型分 &gt;+0.2% 给 60%，普通 40%，&lt;0 给 33%，当日合计 ≤100%<br>
+<b>模型分</b> = V3 模型预测的次日开盘净收益（如 +0.30% = 预计收盘买、明早开盘卖净赚 0.3%）。用于排序与定仓位，不代表确定收益<br>
+<b>⚠ 公告</b>：正股近 7 天公告，标题含转债、转股、下修、赎回、回售、质押、减持、异常波动、问询、立案、停牌等的标红，买前务必点开看<br>
+<b>我的结算</b>：勾选后按当日收盘买、次日开盘卖自动结算；记录存本机浏览器（与旧页面互相独立），换手机或清缓存会丢失</div></details>
+<details><summary>数据与更新</summary><div class="in">
+页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
+定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
+数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
+<details><summary>风险提示</summary><div class="in">V3 相对旧模型的样本外增量（+3.5pp 年化）主要来自约 1% 的换手差异，统计证据较薄，可能随市场结构变化消失；其余风险同旧页面：盘后突发公告、低溢价单笔大亏、高价高溢价波动、回测不代表未来。仅供研究参考。</div></details>
+</div>
+<div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
+<div id="cht"></div>
+<details style="margin:0 12px 20px"><summary>图表说明</summary><div class="in">
+双指缩放 / 左右拖动，点图查看数值<br>
+<b>溢价率</b>：紫色实线为转股溢价率，橙/蓝/灰虚线为 5/10/20 日均线<br>
+<b>开盘涨跌</b>：柱子画在实际开盘日；黑框 = 前一日转债强于正股<br>
+<b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
+<b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
+<script>var D={json.dumps(data, ensure_ascii=False, separators=(",", ":"))};{APP_JS_V3}{S.CHART_JS}</script>
+</body></html>"""
+    with open(PAGE3, "w", encoding="utf-8") as f:
+        f.write(page)
+    mpicks = t[t["mpick"]].sort_values("ms", ascending=False)
+    out = mpicks[["code", "name", "price", "amount", "gap", "premium", "prem_ma5"]].round(4).to_dict("records")
+    with open(LATEST3, "w", encoding="utf-8") as f:
+        json.dump({"date": date, "mode": mode, "qtime": qtime, "model": "v3",
+                   "picks": out}, f, ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------- 主流程
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
+    ap.add_argument("--no-notify", action="store_true")
+    ap.add_argument("--force", action="store_true", help="行情日期不是今天也照常生成（本地重建页面用）")
+    a = ap.parse_args()
+    os.makedirs(STATE3, exist_ok=True)
+    now = dt.datetime.now(S.TZ)
+    mode = a.mode if a.mode != "auto" else ("signal" if now.time() < dt.time(15, 0) else "close")
+    today = S.snapshot()
+    qtime = today["qtime"].max()
+    date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
+    if date != now.strftime("%Y-%m-%d") and not a.force:
+        print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过")
+        return 0
+    today["risk"] = S.redeem_risk(today, date)
+    t = S.evaluate(today, date)
+    if len(t.attrs["excluded"]):
+        print("已排除：", [f"{n}({w})" for n, w in zip(t.attrs["excluded"]["name"], t.attrs["excluded"]["risk"])])
+    if len(t.attrs["hist_days"]) < 4:
+        print("警告：历史快照不足 4 天，溢价率均线无法计算")
+
+    charts = S.chart_data(t)
+    print(f"复盘图数据 {len(charts)}/{min(2 * S.TOP, len(t))} 只")
+    with open(CHARTS3, "w", encoding="utf-8") as f:
+        json.dump(charts, f, ensure_ascii=False, separators=(",", ":"))
+
+    t["ms"] = np.nan
+    try:
+        h = S.load_hist()
+        ms, F = score_v3(t, today, h[h["date"] < date], date, set(t.attrs["excluded"]["code"]))
+        t.loc[ms.index, "ms"] = ms
+        print("V3 模型分：", {n: round(v, 4) for n, v in zip(t.loc[ms.index, "name"], ms) if pd.notna(v)})
+        if os.environ.get("CB_DEBUG"):
+            F.assign(name=t.loc[F.index, "name"]).to_csv(os.path.join(HERE, "_feat_v3_debug.csv"))
+    except Exception as e:
+        print("V3 模型打分失败，本次无入选：", e)
+    msel = t[t["cand"] & t["ms"].notna()].sort_values("ms", ascending=False).head(S.N_PICK).index
+    t["mpick"] = t.index.isin(msel)
+    mpicks = t.loc[msel]
+    print(f"V3 入选：{mpicks['name'].tolist()}")
+
+    t["ann"] = None
+    for i, r in t.head(2 * S.TOP).iterrows():
+        t.at[i, "ann"] = S.announcements(r["scode"], date)
+    flagged = {r["name"]: [x[1] for x in r["ann"] if x[2]] for _, r in t.head(2 * S.TOP).iterrows()
+               if r["ann"] and any(x[2] for x in r["ann"])}
+    if flagged:
+        print("重点公告：", flagged)
+
+    if mode == "close":
+        S.settle_and_record(t, date, today, "mpick", PICKS3)
+        S.save_history(today, date)
+        CM.save_market(date, today["r_cb"].median())
+    render_v3(t, date, qtime, mode, charts)
+
+    if not a.no_notify:
+        mpicks = t[t["mpick"]].sort_values("ms", ascending=False)
+        sig = "v3|" + "|".join(mpicks["code"])
+        last = json.load(open(NOTIFIED3, encoding="utf-8")) if os.path.exists(NOTIFIED3) else {}
+        if mode == "close" and last.get("date") == date:
+            print("收盘模式：今日盘中已推送过，不再推送")
+        elif last.get("date") == date and last.get("sig") == sig:
+            print("V3 入选与上次推送相同，不重复推送")
+        else:
+            hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
+            tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
+            lines = ["【V3 模型版】仓位（68 因子新模型）"]
+            wm = S.w_model(mpicks["ms"].tolist())
+            lines += [f"{r['name']} {r['price']:.2f}　{w * 100:.0f}%　模型分 {r['ms'] * 100:+.2f}%"
+                      for (_, r), w in zip(mpicks.iterrows(), wm)] or ["无"]
+            seen, warn = set(), []
+            for _, r in mpicks.iterrows():
+                if r["code"] in seen:
+                    continue
+                seen.add(r["code"])
+                warn += [f"⚠ {r['name']}：{x[1]}" for x in (r.get("ann") or []) if x[2]]
+            lines += warn
+            names = "、".join(mpicks["name"]) or "无"
+            title = f"转债V3 {date[5:]} {hhmm}：{names}{tag}"
+            text = "\n".join(lines) + "\n仓位占策略资金；收盘前再确认；收盘买入，明早开盘卖出"
+            S.notify(title, text, "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+            with open(NOTIFIED3, "w", encoding="utf-8") as f:
+                json.dump({"date": date, "sig": sig}, f)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
