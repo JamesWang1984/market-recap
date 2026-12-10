@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-LightGBM 模型版：用收盘时可知的 48 个因子给候选转债打分（预测收盘买、次日开盘卖的净收益）
-
-因子定义与训练脚本 GLM5.3/quant_core/an_cb_ml.py（build / FEATS）一一对应；模型文件由
-GLM5.3/quant_core/train_cb_model.py 生成（建议每季度重训）。缺失的因子置为 NaN，LightGBM 可直接处理。
+LightGBM 打分：给候选转债排序。缺失的因子置为 NaN，LightGBM 可直接处理。
 """
 import datetime as dt
 import json
