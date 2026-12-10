@@ -26,6 +26,7 @@ jobs:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'cb-jw-3l9tj1k4c6' }}
       PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
       SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+      GITHUB_TOKEN: ${{ github.token }}   # 仓库盯梢（fork/star/流量）API 用
       PAGE_URL: https://jameswang1984.github.io/market-recap/cb-signal-v3/
     steps:
       - uses: actions/checkout@v4
