@@ -314,6 +314,7 @@ function mine(){
   });
 }
 mine();
+var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
 function hide(){document.getElementById('ov').style.display='none';}
 function show(code){
   document.getElementById('ov').style.display='block';
@@ -546,6 +547,7 @@ def main() -> int:
     if flagged:
         print("重点公告：", flagged)
 
+    pre = S.load_picks(PICKS3) if mode == "close" else None
     if mode == "close":
         S.settle_and_record(t, date, today, "mpick", PICKS3)
         S.save_history(today, date)
@@ -558,8 +560,30 @@ def main() -> int:
         mpicks = t[t["mpick"]].sort_values("ms", ascending=False)
         sig = "v3|" + "|".join(mpicks["code"])
         last = json.load(open(NOTIFIED3, encoding="utf-8")) if os.path.exists(NOTIFIED3) else {}
-        if mode == "close" and last.get("date") == date:
-            print("收盘模式：今日盘中已推送过，不再推送")
+        if mode == "close" and last.get("date") == date and last.get("closed"):
+            print("收盘汇总已推送过，不重复推送")
+        elif mode == "close":
+            done = S.load_picks(PICKS3).dropna(subset=["ret"]).sort_values("date")
+            if pre is not None and len(pre):
+                na = {(d, c) for d, c in zip(pre.loc[pre["ret"].isna(), "date"], pre.loc[pre["ret"].isna(), "code"])}
+                st = done[[(d, c) in na for d, c in zip(done["date"], done["code"])]]
+            else:
+                st = done.iloc[0:0]
+            lines = ["【昨夜结算】"]
+            if len(st):
+                lines += [f"{r['name']} {r['close']:.2f}→{r['next_open']:.2f} {S.pct(r['ret'])}" for _, r in st.iterrows()]
+                lines.append(f"昨夜净均 {(st['ret'] - S.COST).mean() * 100:+.2f}%（已扣4bp）")
+            else:
+                lines.append("昨夜无持仓")
+            lines.append("【今日收盘买入】" + ("、".join(f"{r['name']} {r['price']:.2f}" for _, r in mpicks.iterrows()) + "（明早开盘卖）" if len(mpicks) else "无"))
+            if len(done):
+                net = done["ret"] - S.COST
+                cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
+                lines.append(f"累计 {len(done)} 笔 胜率 {(net > 0).mean():.0%} 单笔 {net.mean() * 100:+.2f}% 等权 {cum:+.1%}")
+            title = f"转债V3收盘 {date[5:]}：今买{'、'.join(mpicks['name']) or '无'}"
+            S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+            with open(NOTIFIED3, "w", encoding="utf-8") as f:
+                json.dump({"date": date, "sig": sig, "closed": 1}, f)
         elif last.get("date") == date and last.get("sig") == sig:
             print("V3 入选与上次推送相同，不重复推送")
         else:
