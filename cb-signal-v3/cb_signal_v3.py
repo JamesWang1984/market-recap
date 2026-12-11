@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""V3 模型版可转债隔夜信号（新页面，只增不改现有文件）
+"""V3 模型版可转债信号（新页面）
 
-数据源、候选逻辑、状态机全部复用 ../cb-signal/cb_signal.py（原文件零修改，仅 import）；
-区别仅在模型：V3 = 48 原因子 + 4 转债新因子 + 16 正股因子（共 68），
-模型文件在 cb-signal-v3/model/lgb.txt（本地 walk-forward 验证后提交）。
+数据源、候选逻辑、状态机全部复用 ../cb-signal/cb_signal.py（仅 import）；
+模型文件在 cb-signal-v3/model/lgb.txt。
 
-状态与输出全部隔离在 cb-signal-v3/ 内；首次运行自动从 cb-signal/state 引导历史快照
-（只读复制，不改原文件）。页面 https://…/market-recap/cb-signal-v3/
+状态与输出全部隔离在 cb-signal-v3/ 内；首次运行自动从 cb-signal/state 引导历史快照。
+页面 https://…/market-recap/cb-signal-v3/
 """
 import argparse
 import datetime as dt
@@ -69,9 +68,9 @@ CM.MODEL_DIR, CM.MARKET = MODEL3, MARKET3
 CM._BOOSTER, CM._META = None, None  # 强制按新 MODEL_DIR 加载
 
 
-# ---------------------------------------------------------------- V3 因子（20 个新增）
+# ---------------------------------------------------------------- V3 因子
 def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, bad: set) -> pd.DataFrame:
-    """在 cb_model.features 的 48 因子之外补 4+16 个新因子；全部为 T 日收盘可知信息。"""
+    """在 cb_model.features 之外补充新因子。"""
     F = CM.features(t, a, h, S.KL, date, bad)
     rows = {}
     for idx, r in t.head(2 * S.TOP).iterrows():
@@ -114,7 +113,7 @@ def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, ba
                         f["gap_ma3"] = gp.tail(3).mean()
         except Exception:
             pass
-        # ---- 16 个正股因子（腾讯日K，当日行为盘中最新值）
+        # ---- 正股因子
         try:
             if s is not None and len(s) >= 21:
                 rate = 0.20 if str(r["scode"])[:2] in ("30", "68") else 0.10
@@ -378,7 +377,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}</style></head><body>
-<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型（68 因子）</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
@@ -386,24 +385,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>
 <div class="sec">说明</div>
-<details><summary>V3 是什么</summary><div class="in">
-数据、候选条件、仓位档位与 <a href="../cb-signal/">旧页面</a> 完全一致（成交额前 10 且近 3 日 ≥2 天上榜 + gap&gt;0 + 溢价率&gt;MA5，剔除强赎与涨停），仅把排序模型从 48 因子升级为 <b>68 因子</b>：新增 4 个转债因子（溢价率 60 日 z、成交额 60 日 z、5 日动量、gap 3 日均值）和 16 个正股因子（真涨幅、跳空、日内强度、尾盘位置、振幅、上影线、量比、换手、5/20 日动量、距 20 日高点、涨停封板/触板、近 5 日板数等，来自腾讯正股日K）<br>
-本地全历史回测（walk-forward 严格样本外 2024-26，扣 4bp、涨停买不进）：V3 年化 59.5% / 夏普 3.01 / 回撤 −4.2%，旧模型版 56.0% / 2.92 / −4.3%。正股因子里单因子 IC 最强的三个：正股当日量比（−0.088，爆量=分歧，隔夜差）、正股收盘封板（池化 +0.077）、20 日动量（+0.02）。加仓档位为事后选定，实盘预期请打折<br>
-模型文件 cb-signal-v3/model/lgb.txt，训练数据至 {mi.get("train_end", "-")}；建议与旧模型同季度节奏重训（本地 an_cb_train_v3.py）</div></details>
-<details><summary>指标怎么看</summary><div class="in">
-<b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
-<b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
-<b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
-蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = V3 入选<br>
-<b>V3 仓位</b>：模型分 &gt;+0.2% 给 60%，普通 40%，&lt;0 给 33%，当日合计 ≤100%<br>
-<b>模型分</b> = V3 模型预测的次日开盘净收益（如 +0.30% = 预计收盘买、明早开盘卖净赚 0.3%）。用于排序与定仓位，不代表确定收益<br>
-<b>⚠ 公告</b>：正股近 7 天公告，标题含转债、转股、下修、赎回、回售、质押、减持、异常波动、问询、立案、停牌等的标红，买前务必点开看<br>
-<b>我的结算</b>：勾选后按当日收盘买、次日开盘卖自动结算；记录存本机浏览器（与旧页面互相独立），换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
-<details><summary>风险提示</summary><div class="in">V3 相对旧模型的样本外增量（+3.5pp 年化）主要来自约 1% 的换手差异，统计证据较薄，可能随市场结构变化消失；其余风险同旧页面：盘后突发公告、低溢价单笔大亏、高价高溢价波动、回测不代表未来。仅供研究参考。</div></details>
+<details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
 </div>
 <div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
 <div id="cht"></div>
@@ -546,7 +532,7 @@ def main() -> int:
         else:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
-            lines = ["【V3 模型版】仓位（68 因子新模型）"]
+            lines = ["【V3 模型版】仓位"]
             wm = S.w_model(mpicks["ms"].tolist())
             lines += [f"{r['name']} {r['price']:.2f}　{w * 100:.0f}%　模型分 {r['ms'] * 100:+.2f}%"
                       for (_, r), w in zip(mpicks.iterrows(), wm)] or ["无"]

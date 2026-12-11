@@ -39,7 +39,7 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 #ovh button{font-size:15px;padding:5px 16px;border:0;border-radius:8px;background:#eef0f4}#cht{width:100%;height:1120px}
 #note{font-size:12px;color:#8a8f99;padding:6px 12px 0}
 </style></head><body>
-<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型（68 因子）</small></h1><div class="meta"><span class="pill">2026-12-10</span><span class="pill">收盘确认</span><span id="st"></span></div></div>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">2026-12-10</span><span class="pill">收盘确认</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选（V3 模型） <small>训练至 12-08 · 与旧页面并行对照</small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
@@ -47,24 +47,11 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0"><div class='empty'>暂无（收盘模式自动记录）</div></div></details>
 <div class="sec">说明</div>
-<details><summary>V3 是什么</summary><div class="in">
-数据、候选条件、仓位档位与 <a href="../cb-signal/">旧页面</a> 完全一致（成交额前 10 且近 3 日 ≥2 天上榜 + gap&gt;0 + 溢价率&gt;MA5，剔除强赎与涨停），仅把排序模型从 48 因子升级为 <b>68 因子</b>：新增 4 个转债因子（溢价率 60 日 z、成交额 60 日 z、5 日动量、gap 3 日均值）和 16 个正股因子（真涨幅、跳空、日内强度、尾盘位置、振幅、上影线、量比、换手、5/20 日动量、距 20 日高点、涨停封板/触板、近 5 日板数等，来自腾讯正股日K）<br>
-本地全历史回测（walk-forward 严格样本外 2024-26，扣 4bp、涨停买不进）：V3 年化 59.5% / 夏普 3.01 / 回撤 −4.2%，旧模型版 56.0% / 2.92 / −4.3%。正股因子里单因子 IC 最强的三个：正股当日量比（−0.088，爆量=分歧，隔夜差）、正股收盘封板（池化 +0.077）、20 日动量（+0.02）。加仓档位为事后选定，实盘预期请打折<br>
-模型文件 cb-signal-v3/model/lgb.txt，训练数据至 2026-12-08；建议与旧模型同季度节奏重训（本地 an_cb_train_v3.py）</div></details>
-<details><summary>指标怎么看</summary><div class="in">
-<b>上榜 n/3</b>：近 3 个交易日里成交额进前 10 的天数，≥2 才算资金持续关注<br>
-<b>gap</b>：转债涨跌幅 − 正股涨跌幅，正数说明转债比正股强<br>
-<b>溢价 a &gt; b</b>：当前转股溢价率 a 与 5 日均线 b（前 4 日收盘 + 当前）<br>
-蓝色标签 = 条件满足，灰色 = 不满足；红色名次 = V3 入选<br>
-<b>V3 仓位</b>：模型分 &gt;+0.2% 给 60%，普通 40%，&lt;0 给 33%，当日合计 ≤100%<br>
-<b>模型分</b> = V3 模型预测的次日开盘净收益（如 +0.30% = 预计收盘买、明早开盘卖净赚 0.3%）。用于排序与定仓位，不代表确定收益<br>
-<b>⚠ 公告</b>：正股近 7 天公告，标题含转债、转股、下修、赎回、回售、质押、减持、异常波动、问询、立案、停牌等的标红，买前务必点开看<br>
-<b>我的结算</b>：勾选后按当日收盘买、次日开盘卖自动结算；记录存本机浏览器（与旧页面互相独立），换手机或清缓存会丢失</div></details>
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
-<details><summary>风险提示</summary><div class="in">V3 相对旧模型的样本外增量（+3.5pp 年化）主要来自约 1% 的换手差异，统计证据较薄，可能随市场结构变化消失；其余风险同旧页面：盘后突发公告、低溢价单笔大亏、高价高溢价波动、回测不代表未来。仅供研究参考。</div></details>
+<details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
 </div>
 <div id="ov"><div id="ovh"><b id="ovt"></b><button onclick="hide()">关闭</button></div>
 <div id="cht"></div>
