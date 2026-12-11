@@ -35,6 +35,7 @@ WATCH3 = os.path.join(STATE3, "watch.json")  # 仓库盯梢基线（fork/star/�
 HOTCSV3 = os.path.join(STATE3, "hotness.csv")  # 市场热度历史（date, top10_amt, n_hot, n_total）
 HOT_TH = (0.88, 1.12)                                    # 冷/热阈值（2022-26 三分位）
 HOT_STAY = {"冷": 0.65, "温": 0.43, "热": 0.70}          # 马尔可夫 P(明日维持)
+HOT_TRANS = {"冷": (0.645, 0.308, 0.047), "温": (0.317, 0.431, 0.252), "热": (0.038, 0.261, 0.701)}  # 明日三态概率
 MON_HOT = {1: 0.85, 2: 1.22, 3: 0.97, 4: 1.08, 5: 1.07, 6: 1.05, 7: 1.02,
            8: 0.91, 9: 0.91, 10: 1.11, 11: 1.16, 12: 0.96}  # 月份热度均值（4年证据）
 PAGE3 = os.path.join(HERE, "index.html")
@@ -198,7 +199,7 @@ function chips(r){
    (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
-var OPEN={},WM={};
+var OPEN={},WM={},POSD2=0;
 function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
 function annHtml(r){
   var a=r.ann||[];if(!a.length)return '';
@@ -213,7 +214,7 @@ function card(r,qd,inList){
     '<span class="chip">模型分 <b class="'+cl(r.ms)+'">'+ms+'</b></span>'+
     ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'');
   var kv='<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
-     '<div class="pos"><span>V3仓位</span><b>'+(inM?Math.round(WM[r.code]*100)+'%':'-')+'</b></div>'+
+     '<div class="pos"><span>建议仓位</span><b>'+(inM?Math.round(WM[r.code]*POSD2*100)+'%':'-')+'</b></div>'+
      '<div class="pos"><span>gap</span><b class="'+cl(r.gap)+'">'+pc(r.gap,1)+'</b></div>';
   return '<div class="pk'+(inM?'':' gray')+(inList?' inl':'')+'"><div class="t"><span class="nm">'+r.name+'</span><span class="cd">'+r.code+'</span>'+
     '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
@@ -225,16 +226,27 @@ function card(r,qd,inList){
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
 }
 function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
-function updPos(mp){
-  var el=document.getElementById('d2line');if(!el)return;
-  if(!mp||!mp.length){el.innerHTML='<b>D2 进取</b>：当前无入选 → 0 仓';return;}
-  var mx=Math.max.apply(null,mp.map(function(r){return r.ms||0;}));
-  var m=Math.min(1.5,Math.max(0.3,mx/0.003));
-  var ws=mp.map(function(r){return WM[r.code]||0;});
-  var tot=ws.reduce(function(a,b){return a+b;},0)*m;
-  el.innerHTML='<b>D2 进取</b>：最高模型分 '+(mx*100).toFixed(1)+'bp → 总仓 ×'+m.toFixed(2)+' → '+
-    mp.map(function(r,i){return r.name+' '+(ws[i]*m*100).toFixed(0)+'%';}).join(' · ')+
-    '（合计 '+(tot*100).toFixed(0)+'%'+(tot>1.05?'，超100%部分需融资':'')+'）';
+var HOTCH=null;
+function toggleHot(){
+  var w=document.getElementById('hotwrap');if(!w)return;
+  var open=w.style.display==='none';
+  w.style.display=open?'block':'none';
+  if(!open)return;
+  var draw=function(){
+    var el=document.getElementById('hotchart');
+    if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
+    HOTCH=HOTCH||echarts.init(el);
+    HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
+      xAxis:{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
+      yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
+      series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
+        areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
+        markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
+          data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#8a8f99'}},
+                {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#8a8f99'}}]}}]});
+  };
+  if(window.echarts)return draw();
+  var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';s.onload=draw;document.head.appendChild(s);
 }
 function draw(qdate,label){
   LASTQ=[qdate,label];
@@ -244,7 +256,10 @@ function draw(qdate,label){
   mp.forEach(function(r){WM[r.code]=r.ms>D.mhi?D.mw[0]:(r.ms<0?D.mw[2]:D.mw[1]);});
   var ws=mp.map(function(r){return WM[r.code];}),tot=ws.reduce(function(a,b){return a+b;},0);
   mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
-  if(typeof updPos=='function')updPos(mp);
+  var mx=mp.length?Math.max.apply(null,mp.map(function(r){return r.ms||0;})):0;
+  POSD2=mp.length?Math.min(1.5,Math.max(0.3,mx/0.003)):0;
+  var ds=document.getElementById('d2sum');
+  if(ds)ds.textContent=mp.length?('D2 总仓 ×'+POSD2.toFixed(2)+'（最高分 '+(mx*100).toFixed(1)+'bp）'):'D2 总仓 ×0（无入选）';
   document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
@@ -377,6 +392,11 @@ def update_hotness(today: pd.DataFrame, date: str) -> dict:
         med = float(hist["n_hot"].median())
         out["nhot_med"] = round(med, 1)
         out["s3"] = round(min(1.3, max(0.6, row["n_hot"] / med)) if med > 0 else 1.0, 2)
+    # 历史强度曲线（近 400 日，前10额/20日均）
+    h = df.copy()
+    h["hx"] = h["top10_amt"] / h["top10_amt"].rolling(20, min_periods=10).mean().shift(1)
+    h = h.tail(400)
+    out["hist"] = [[str(d), round(float(v), 2)] for d, v in zip(h["date"], h["hx"]) if pd.notna(v)]
     return out
 
 
@@ -400,51 +420,46 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=S.TOP, npick=S.N_PICK,
                 gen=f"{dt.datetime.now(S.TZ):%Y%m%d%H%M}", cost=S.COST, mhi=S.MODEL_HI, mw=list(S.MODEL_W),
                 lim=S.LIMIT_UP, mtrain=mi.get("train_end", "-"), rows=rows)
-    # ---- D2（进取）仓位系数：当日最高模型分 / 0.3%，截断 0.3~1.5
+    # ---- 热度仪表（数值入标签、颜色表状态、三态概率、可展开历史曲线）
     hot = hot or {}
-    mmax = float(t.loc[t["mpick"], "ms"].max()) if t["mpick"].any() else None
-    d2 = None if mmax is None else round(min(1.5, max(0.3, mmax / 0.003)), 2)
-    data["pos"] = dict(d2=d2, maxms=None if mmax is None else round(mmax, 4), s3=hot.get("s3"),
-                       n_hot=hot.get("n_hot"), n_total=hot.get("n_total"))
-
-    def d2_line():
-        if d2 is None:
-            return "<b>D2 进取</b>：当前无入选 → 0 仓"
-        mp = t.loc[t["mpick"]].sort_values("ms", ascending=False)
-        w = [S.MODEL_W[0] if v > S.MODEL_HI else (S.MODEL_W[2] if v < 0 else S.MODEL_W[1]) for v in mp["ms"]]
-        tot = sum(w)
-        wn = [x / tot if tot > 1 else x / max(tot, 1.0) for x in w]
-        picks = " · ".join(f"{html.escape(n)} {x * d2:.0%}" for n, x in zip(mp["name"], wn))
-        tots = sum(wn) * d2
-        lev = "（合计超 100%，需融资）" if tots > 1.05 else ""
-        return (f"<b>D2 进取</b>：最高模型分 {mmax * 1e4:.0f}bp → 总仓 ×{d2} → {picks}"
-                f"（合计 {tots:.0%}{lev}）")
-
+    data["hot"] = hot.get("hist") or []
+    data["hotth"] = list(HOT_TH)
     gauge = ""
     if hot.get("hot10_x") is not None:
         st_ = hot["state"]
         cls_ = {"冷": "ok", "温": "warn", "热": "bad"}[st_]
+        tr_ = HOT_TRANS[st_]
         mh = MON_HOT.get(dt.datetime.strptime(date, "%Y-%m-%d").month, 1.0)
         season = "偏热" if mh >= 1.05 else ("偏冷" if mh <= 0.95 else "中性")
-        gauge = (f"<div class='box' style='margin-top:-6px;padding:10px 12px;display:flex;gap:6px;flex-wrap:wrap;"
-                 f"align-items:center'><span class='chip {cls_}' style='font-weight:600'>市场热度 {st_}</span>"
-                 f"<span class='chip'>强度 {hot['hot10_x']:.2f}（前10额/20日均）</span>"
-                 f"<span class='chip'>P(明日仍{st_}) {hot['pstay']:.0%}</span>"
+        gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
+                 f"display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
+                 f"<span class='chip {cls_}' style='font-weight:600'>热度 {hot['hot10_x']:.2f}</span>"
+                 f"<span class='chip'>明日 冷{tr_[0]:.0%}·温{tr_[1]:.0%}·热{tr_[2]:.0%}</span>"
                  f"<span class='chip'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
-                 f"<span class='chip'>月份季节 {season}</span></div>")
-    s3_html = "<div style='color:#8a8f99'>S3 保守：热度历史不足 60 日，暂不可用</div>"
-    if hot.get("s3") is not None:
-        s3_html = (f"<div><b>S3 保守</b>：≥5亿只数 {hot['n_hot']}（250日中位 {hot.get('nhot_med', '-')}）"
-                   f"→ 总仓 ×{hot['s3']}（无模型备份方案）</div>")
-    exit_html = ("<div><b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；"
-                 "低开 &lt;1% 或 &gt;5% → 开盘即卖</div>")
-    posbox = (f"<div class='sec'>仓位建议 <small>D2 进取 · S3 保守 · 低开应对 · 单票建议 = 模型权重 × 系数</small></div>"
-              f"<div class='box' id='posbox' style='padding:10px 14px;font-size:13px;line-height:1.8'>"
-              f"<div id='d2line'>{d2_line()}</div>{s3_html}{exit_html}"
-              f"<div style='color:#8a8f99;font-size:12px'>D2 = 当日最高模型分/0.3%（截断 0.3~1.5）· "
-              f"S3 = 广度/250日中位（截断 0.6~1.3）· D2 为推荐主方案，S3 仅在模型不可用时使用 · "
-              f"低开应对为卖出规则（2024-26 样本外：叠加 D2 后年化 101.5%/夏普 4.45/回撤 -5.3%，"
-              f"挂回本价稳健版 92.9%/4.16/-5.4%）；结算记录仍按开盘卖口径，新规则盘中手动执行</div></div>")
+                 f"<span class='chip'>季节 {season}</span>"
+                 f"<span class='chip' style='margin-left:auto;color:#2a5298'>历史曲线 ▾</span></div>"
+                 f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
+                 f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
+                 f"<div id='hotchart' style='width:100%;height:260px'></div>"
+                 f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
+                 f"前10成交额/20日均线（强度）· 冷≤{HOT_TH[0]} · 热&gt;{HOT_TH[1]} · 点击仪表条收起</div></div>")
+    s3v = hot.get("s3")
+    hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
+              "<b>热度</b> = 前10成交额合计 / 其20日均值，&gt;1.12 热（红）、0.88~1.12 温（橙）、≤0.88 冷（蓝）；"
+              "快变量，半衰期约 2.4 天，颜色即当前状态。<br>"
+              "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
+              "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
+              "也是 S3 备份仓位的输入（对比 250 日中位）。<br>"
+              "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
+              "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
+    posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"
+              "<b>D2 仓位</b>：入选卡片的「建议仓位」= 模型权重 × 总仓系数；总仓系数 = clip(当日最高模型分/0.3%, 0.3~1.5)，"
+              "随实时入选重算，合计超 100% 需融资。2024-26 样本外 68.0%/3.30/-5.1%。<br>"
+              f"<b>S3 备份仓位</b>：总仓 = clip(≥5亿只数/250日中位, 0.6~1.3)，当前 ×{s3v if s3v is not None else '-'}"
+              "，仅在模型不可用时使用。<br>"
+              "<b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；低开 &lt;1% 或 &gt;5% → 开盘即卖。"
+              "2024-26 样本外（叠加 D2）：挂+0.5% 年化 101.5%/夏普 4.45/回撤 -5.3%；挂回本价（零拟合稳健版）92.9%/4.16/-5.4%；"
+              "现行开盘卖 59.5%/3.01/-4.2%。结算记录仍按开盘卖口径，新规则盘中手动执行。</div></details>")
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
     elif len(ex):
@@ -508,17 +523,16 @@ btn.addEventListener('click',function(){
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">{gauge}
-<div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
-{posbox}
+<div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · <span id="d2sum">D2 总仓 ×-</span></small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>
 <div class="sec">说明</div>
+{hotdoc}{posdoc}
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
-卖出规则：次日低开 1%~5% 时挂 买入价+0.5% 限价卖、未触发收盘市价卖（低开带外开盘即卖）；页面结算记录仍按开盘卖口径<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
 <details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
 </div>
