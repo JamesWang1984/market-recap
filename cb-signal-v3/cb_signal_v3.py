@@ -374,10 +374,12 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
 
     stat_m = record(PICKS3)
     stage = "盘中预选" if mode == "signal" else "收盘确认"
+    flip_css = ".hd{position:relative}.flip{position:absolute;top:14px;right:14px;color:#fff;font-size:12px;text-decoration:none;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:4px 12px}"
+    flip_btn = '<a class="flip" href="https://jameswang1984.github.io/market-recap/cb-signal/" title="切换到原版页面">⇄ 原版</a>'
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
-<title>转债隔夜信号 V3</title><style>{S.APP_CSS}</style></head><body>
-<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
+<title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
+<div class="hd">{flip_btn}<h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
