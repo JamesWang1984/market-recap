@@ -436,12 +436,15 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     if hot.get("s3") is not None:
         s3_html = (f"<div><b>S3 保守</b>：≥5亿只数 {hot['n_hot']}（250日中位 {hot.get('nhot_med', '-')}）"
                    f"→ 总仓 ×{hot['s3']}（无模型备份方案）</div>")
-    posbox = (f"<div class='sec'>仓位建议 <small>D2 进取 · S3 保守 · 单票建议 = 模型权重 × 系数</small></div>"
+    exit_html = ("<div><b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；"
+                 "低开 &lt;1% 或 &gt;5% → 开盘即卖</div>")
+    posbox = (f"<div class='sec'>仓位建议 <small>D2 进取 · S3 保守 · 低开应对 · 单票建议 = 模型权重 × 系数</small></div>"
               f"<div class='box' id='posbox' style='padding:10px 14px;font-size:13px;line-height:1.8'>"
-              f"<div id='d2line'>{d2_line()}</div>{s3_html}"
+              f"<div id='d2line'>{d2_line()}</div>{s3_html}{exit_html}"
               f"<div style='color:#8a8f99;font-size:12px'>D2 = 当日最高模型分/0.3%（截断 0.3~1.5）· "
-              f"S3 = 广度/250日中位（截断 0.6~1.3）· D2 为推荐主方案（2024-26 样本外 76.9%/3.26/-6.9%），"
-              f"S3 仅在模型不可用时使用</div></div>")
+              f"S3 = 广度/250日中位（截断 0.6~1.3）· D2 为推荐主方案，S3 仅在模型不可用时使用 · "
+              f"低开应对为卖出规则（2024-26 样本外：叠加 D2 后年化 101.5%/夏普 4.45/回撤 -5.3%，"
+              f"挂回本价稳健版 92.9%/4.16/-5.4%）；结算记录仍按开盘卖口径，新规则盘中手动执行</div></div>")
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
     elif len(ex):
@@ -515,6 +518,7 @@ btn.addEventListener('click',function(){
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
+卖出规则：次日低开 1%~5% 时挂 买入价+0.5% 限价卖、未触发收盘市价卖（低开带外开盘即卖）；页面结算记录仍按开盘卖口径<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
 <details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
 </div>
