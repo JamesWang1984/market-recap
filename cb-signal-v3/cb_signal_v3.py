@@ -32,6 +32,11 @@ PICKS3 = os.path.join(STATE3, "picks_v3.csv")
 NOTIFIED3 = os.path.join(STATE3, "notified.json")
 MARKET3 = os.path.join(STATE3, "market.csv")
 WATCH3 = os.path.join(STATE3, "watch.json")  # 仓库盯梢基线（fork/star/浏览量）
+HOTCSV3 = os.path.join(STATE3, "hotness.csv")  # 市场热度历史（date, top10_amt, n_hot, n_total）
+HOT_TH = (0.88, 1.12)                                    # 冷/热阈值（2022-26 三分位）
+HOT_STAY = {"冷": 0.65, "温": 0.43, "热": 0.70}          # 马尔可夫 P(明日维持)
+MON_HOT = {1: 0.85, 2: 1.22, 3: 0.97, 4: 1.08, 5: 1.07, 6: 1.05, 7: 1.02,
+           8: 0.91, 9: 0.91, 10: 1.11, 11: 1.16, 12: 0.96}  # 月份热度均值（4年证据）
 PAGE3 = os.path.join(HERE, "index.html")
 LATEST3 = os.path.join(HERE, "latest.json")
 CHARTS3 = os.path.join(HERE, "charts.json")
@@ -220,6 +225,17 @@ function card(r,qd,inList){
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
 }
 function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
+function updPos(mp){
+  var el=document.getElementById('d2line');if(!el)return;
+  if(!mp||!mp.length){el.innerHTML='<b>D2 进取</b>：当前无入选 → 0 仓';return;}
+  var mx=Math.max.apply(null,mp.map(function(r){return r.ms||0;}));
+  var m=Math.min(1.5,Math.max(0.3,mx/0.003));
+  var ws=mp.map(function(r){return WM[r.code]||0;});
+  var tot=ws.reduce(function(a,b){return a+b;},0)*m;
+  el.innerHTML='<b>D2 进取</b>：最高模型分 '+(mx*100).toFixed(1)+'bp → 总仓 ×'+m.toFixed(2)+' → '+
+    mp.map(function(r,i){return r.name+' '+(ws[i]*m*100).toFixed(0)+'%';}).join(' · ')+
+    '（合计 '+(tot*100).toFixed(0)+'%'+(tot>1.05?'，超100%部分需融资':'')+'）';
+}
 function draw(qdate,label){
   LASTQ=[qdate,label];
   var rs=evalRows(qdate);
@@ -228,6 +244,7 @@ function draw(qdate,label){
   mp.forEach(function(r){WM[r.code]=r.ms>D.mhi?D.mw[0]:(r.ms<0?D.mw[2]:D.mw[1]);});
   var ws=mp.map(function(r){return WM[r.code];}),tot=ws.reduce(function(a,b){return a+b;},0);
   mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
+  if(typeof updPos=='function')updPos(mp);
   document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
   document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
@@ -330,7 +347,40 @@ function show(code){
 """
 
 
-def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = None):
+# ---------------------------------------------------------------- 市场热度（仪表 + S3 仓位）
+def update_hotness(today: pd.DataFrame, date: str) -> dict:
+    """记录当日全市场热度（top10成交额、≥5亿只数），并计算热度仪表与 S3 仓位乘数。
+
+    S3（保守备份仓位）= clip(广度/250日中位, 0.6, 1.3)，历史不足 60 日时返回 None。
+    """
+    amt = today["amount"]
+    row = dict(date=date, top10_amt=float(amt.nlargest(10).sum()),
+               n_hot=int((amt >= 5e8).sum()), n_total=int(len(amt)))
+    df = pd.DataFrame()
+    if os.path.exists(HOTCSV3):
+        try:
+            df = pd.read_csv(HOTCSV3)
+        except Exception:
+            df = pd.DataFrame()
+    if len(df):
+        df = df[df["date"] != date]
+    df = pd.concat([df, pd.DataFrame([row])], ignore_index=True).tail(400)
+    df.to_csv(HOTCSV3, index=False)
+    out = dict(n_hot=row["n_hot"], n_total=row["n_total"])
+    hist = df[df["date"] != date].tail(250)
+    if len(hist) >= 10 and hist["top10_amt"].tail(20).mean() > 0:
+        out["hot10_x"] = round(row["top10_amt"] / hist["top10_amt"].tail(20).mean(), 2)
+        out["state"] = "冷" if out["hot10_x"] <= HOT_TH[0] else ("热" if out["hot10_x"] > HOT_TH[1] else "温")
+        out["pstay"] = HOT_STAY[out["state"]]
+    if len(hist) >= 60:
+        # S3 用 n_hot 绝对数（分母宇宙在面板/线上不同，比值会漂移；计数两边一致）
+        med = float(hist["n_hot"].median())
+        out["nhot_med"] = round(med, 1)
+        out["s3"] = round(min(1.3, max(0.6, row["n_hot"] / med)) if med > 0 else 1.0, 2)
+    return out
+
+
+def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = None, hot: dict = None):
     charts = charts or {}
     h = S.load_hist().dropna(subset=["amount", "premium"])
     ex = t.attrs.get("excluded", pd.DataFrame(columns=["code", "name", "risk", "amount", "rank_all"]))
@@ -350,6 +400,48 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=S.TOP, npick=S.N_PICK,
                 gen=f"{dt.datetime.now(S.TZ):%Y%m%d%H%M}", cost=S.COST, mhi=S.MODEL_HI, mw=list(S.MODEL_W),
                 lim=S.LIMIT_UP, mtrain=mi.get("train_end", "-"), rows=rows)
+    # ---- D2（进取）仓位系数：当日最高模型分 / 0.3%，截断 0.3~1.5
+    hot = hot or {}
+    mmax = float(t.loc[t["mpick"], "ms"].max()) if t["mpick"].any() else None
+    d2 = None if mmax is None else round(min(1.5, max(0.3, mmax / 0.003)), 2)
+    data["pos"] = dict(d2=d2, maxms=None if mmax is None else round(mmax, 4), s3=hot.get("s3"),
+                       n_hot=hot.get("n_hot"), n_total=hot.get("n_total"))
+
+    def d2_line():
+        if d2 is None:
+            return "<b>D2 进取</b>：当前无入选 → 0 仓"
+        mp = t.loc[t["mpick"]].sort_values("ms", ascending=False)
+        w = [S.MODEL_W[0] if v > S.MODEL_HI else (S.MODEL_W[2] if v < 0 else S.MODEL_W[1]) for v in mp["ms"]]
+        tot = sum(w)
+        wn = [x / tot if tot > 1 else x / max(tot, 1.0) for x in w]
+        picks = " · ".join(f"{html.escape(n)} {x * d2:.0%}" for n, x in zip(mp["name"], wn))
+        tots = sum(wn) * d2
+        lev = "（合计超 100%，需融资）" if tots > 1.05 else ""
+        return (f"<b>D2 进取</b>：最高模型分 {mmax * 1e4:.0f}bp → 总仓 ×{d2} → {picks}"
+                f"（合计 {tots:.0%}{lev}）")
+
+    gauge = ""
+    if hot.get("hot10_x") is not None:
+        st_ = hot["state"]
+        cls_ = {"冷": "ok", "温": "warn", "热": "bad"}[st_]
+        mh = MON_HOT.get(dt.datetime.strptime(date, "%Y-%m-%d").month, 1.0)
+        season = "偏热" if mh >= 1.05 else ("偏冷" if mh <= 0.95 else "中性")
+        gauge = (f"<div class='box' style='margin-top:-6px;padding:10px 12px;display:flex;gap:6px;flex-wrap:wrap;"
+                 f"align-items:center'><span class='chip {cls_}' style='font-weight:600'>市场热度 {st_}</span>"
+                 f"<span class='chip'>强度 {hot['hot10_x']:.2f}（前10额/20日均）</span>"
+                 f"<span class='chip'>P(明日仍{st_}) {hot['pstay']:.0%}</span>"
+                 f"<span class='chip'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
+                 f"<span class='chip'>月份季节 {season}</span></div>")
+    s3_html = "<div style='color:#8a8f99'>S3 保守：热度历史不足 60 日，暂不可用</div>"
+    if hot.get("s3") is not None:
+        s3_html = (f"<div><b>S3 保守</b>：≥5亿只数 {hot['n_hot']}（250日中位 {hot.get('nhot_med', '-')}）"
+                   f"→ 总仓 ×{hot['s3']}（无模型备份方案）</div>")
+    posbox = (f"<div class='sec'>仓位建议 <small>D2 进取 · S3 保守 · 单票建议 = 模型权重 × 系数</small></div>"
+              f"<div class='box' id='posbox' style='padding:10px 14px;font-size:13px;line-height:1.8'>"
+              f"<div id='d2line'>{d2_line()}</div>{s3_html}"
+              f"<div style='color:#8a8f99;font-size:12px'>D2 = 当日最高模型分/0.3%（截断 0.3~1.5）· "
+              f"S3 = 广度/250日中位（截断 0.6~1.3）· D2 为推荐主方案（2024-26 样本外 76.9%/3.26/-6.9%），"
+              f"S3 仅在模型不可用时使用</div></div>")
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
     elif len(ex):
@@ -412,8 +504,9 @@ btn.addEventListener('click',function(){
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
-<div class="wrap">
+<div class="wrap">{gauge}
 <div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
+{posbox}
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
@@ -553,7 +646,7 @@ def main() -> int:
         S.settle_and_record(t, date, today, "mpick", PICKS3)
         S.save_history(today, date)
         CM.save_market(date, today["r_cb"].median())
-    render_v3(t, date, qtime, mode, charts)
+    render_v3(t, date, qtime, mode, charts, hot=update_hotness(today, date))
 
     run_watch(date, a.no_notify)
 
