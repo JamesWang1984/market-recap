@@ -374,12 +374,42 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
 
     stat_m = record(PICKS3)
     stage = "盘中预选" if mode == "signal" else "收盘确认"
-    flip_css = ".hd{position:relative}.flip{position:absolute;top:14px;right:14px;color:#fff;font-size:12px;text-decoration:none;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:4px 12px}"
-    flip_btn = '<a class="flip" href="https://jameswang1984.github.io/market-recap/cb-signal/" title="切换到原版页面">⇄ 原版</a>'
+    flip_css = (
+        "#flipcard{position:relative;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,.75,.35,1)}"
+        "#flipcard.on{transform:perspective(1400px) rotateY(180deg)}"
+        "#flipA{position:relative;backface-visibility:hidden;-webkit-backface-visibility:hidden}"
+        "#flipB{position:absolute;top:0;left:0;width:100%;transform:rotateY(180deg);"
+        "backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#f2f3f7}"
+        "#oldframe{display:block;width:100%;height:100vh;border:0}"
+        "#flipbtn{position:fixed;top:14px;right:14px;z-index:99;color:#fff;font-size:12px;font-family:inherit;"
+        "background:rgba(30,60,114,.92);border:1px solid rgba(255,255,255,.5);border-radius:14px;"
+        "padding:5px 12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}"
+    )
+    flip_js = """(function(){
+var card=document.createElement('div');card.id='flipcard';
+var A=document.createElement('div');A.id='flipA';
+var B=document.createElement('div');B.id='flipB';
+var fr=document.createElement('iframe');fr.id='oldframe';fr.title='原版页面';
+B.appendChild(fr);
+while(document.body.firstChild)A.appendChild(document.body.firstChild);
+var ov=document.getElementById('ov');if(ov)document.body.appendChild(ov);
+card.appendChild(A);card.appendChild(B);document.body.appendChild(card);
+var btn=document.createElement('button');btn.id='flipbtn';btn.type='button';btn.textContent='⇄ 原版';
+document.body.appendChild(btn);
+var on=false;
+btn.addEventListener('click',function(){
+  on=!on;card.classList.toggle('on',on);
+  btn.textContent=on?'⇄ 返回V3':'⇄ 原版';
+  if(on&&!fr.src)fr.src='https://jameswang1984.github.io/market-recap/cb-signal/';
+  if(typeof hide=='function')hide();
+  window.scrollTo(0,0);
+});
+})();
+"""
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
-<div class="hd">{flip_btn}<h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · 与旧页面并行对照</small></div><div id="picks"></div>
 <div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
@@ -402,6 +432,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
 <b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
 <b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
 <script>var D={json.dumps(data, ensure_ascii=False, separators=(",", ":"))};{APP_JS_V3}{S.CHART_JS}</script>
+<script>{flip_js}</script>
 </body></html>"""
     with open(PAGE3, "w", encoding="utf-8") as f:
         f.write(page)
