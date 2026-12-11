@@ -315,8 +315,9 @@ function mine(){
 }
 mine();
 var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
-function hide(){document.getElementById('ov').style.display='none';}
+function hide(){document.getElementById('ov').style.display='none';var b=document.getElementById('flipbtn');if(b)b.style.display='';}
 function show(code){
+  var b=document.getElementById('flipbtn');if(b)b.style.display='none';
   document.getElementById('ov').style.display='block';
   var go=function(){chart(code);};
   var load=function(){if(DATA)return go();
