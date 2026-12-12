@@ -455,7 +455,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='chip {mx_cls}'>明日：{prob_html}</span>"
                  f"<span class='chip{se_cls}'>季节：{season}</span>"
                  f"<span class='chip{br_cls}'>广度：{hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
-                 f"<span class='chip' style='color:#2a5298'>历史曲线 ▾</span></div>"
+                 f"<span class='chip' style='grid-column:1/-1;justify-self:center;color:#2a5298'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
@@ -515,6 +515,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         "#flipbtn{position:fixed;top:14px;right:14px;z-index:99;color:#fff;font-size:12px;font-family:inherit;"
         "background:rgba(30,60,114,.92);border:1px solid rgba(255,255,255,.5);border-radius:14px;"
         "padding:5px 12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}"
+        "@media(max-width:480px){#gauge{display:grid!important;grid-template-columns:1fr 1fr;justify-items:center;row-gap:8px}}"
     )
     flip_js = """(function(){
 var card=document.createElement('div');card.id='flipcard';
