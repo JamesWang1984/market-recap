@@ -465,7 +465,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='brk'></span>"
                  f"<span class='chip'><span style='color:{L}'>季节：</span><span style='color:{sc_}'>{season}</span></span>"
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
-                 f"{hot['n_hot']}/{hot['n_total']} 只≥5亿</span></span>"
+                 f"{hot['n_hot']}/{hot['n_total']} 只（≥5亿）</span></span>"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
