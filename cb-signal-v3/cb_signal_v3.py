@@ -242,10 +242,12 @@ function toggleHot(){
       yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
-        markArea:{silent:true,data:[
-          [{yAxis:0.30,itemStyle:{color:'rgba(44,160,44,0.10)'}},{yAxis:D.hotth[0]}],
-          [{yAxis:D.hotth[0],itemStyle:{color:'rgba(194,94,0,0.08)'}},{yAxis:D.hotth[1]}],
-          [{yAxis:D.hotth[1],itemStyle:{color:'rgba(214,39,40,0.12)'}},{yAxis:1.8}]]},
+        markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
+          {offset:0,color:'rgba(44,160,44,0.10)'},
+          {offset:0.387,color:'rgba(44,160,44,0.10)'},
+          {offset:0.467,color:'rgba(194,94,0,0.08)'},
+          {offset:0.547,color:'rgba(214,39,40,0.12)'},
+          {offset:1,color:'rgba(214,39,40,0.12)'}])}},{xAxis:'max',yAxis:1.8}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#2ca02c'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#d62728'}}]}}]});
@@ -454,14 +456,15 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='chip {cls_}'>热度：{hot['hot10_x']:.2f}</span>"
                  f"<span class='chip {mx_cls}'>明日：{prob_html}</span>"
                  f"<span class='chip{se_cls}'>季节：{season}</span>"
+                 f"<span class='brk'></span>"
                  f"<span class='chip{br_cls}'>广度：{hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
-                 f"<span class='chip hist' style='grid-column:1/-1;justify-self:center;color:#2a5298'>历史曲线 ▾</span></div>"
+                 f"<span class='chip' style='color:#2a5298'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"前10成交额/20日均线（强度）· 背景红=热 / 橙=温 / 绿=冷</div></div>")
+                 f"前10成交额/20日均线（强度）· 背景渐变 绿=冷 → 橙=温 → 红=热</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "<b>热度</b> = 前10成交额合计 / 其20日均值，&gt;1.12 热（红）、0.88~1.12 温（橙）、≤0.88 冷（蓝）；"
@@ -515,10 +518,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         "#flipbtn{position:fixed;top:14px;right:14px;z-index:99;color:#fff;font-size:12px;font-family:inherit;"
         "background:rgba(30,60,114,.92);border:1px solid rgba(255,255,255,.5);border-radius:14px;"
         "padding:5px 12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}"
-        "@media(max-width:480px){#gauge{display:grid!important;grid-template-columns:1fr 1fr;"
-        "justify-items:center;row-gap:8px;position:relative}"
-        "#gauge .hist{display:none}"
-        "#gauge::after{content:'▾';position:absolute;right:12px;top:10px;color:#a0a4ab;font-size:11px}}"
+        "#gauge .brk{display:none}"
+        "@media(max-width:480px){#gauge .brk{display:block;flex-basis:100%;height:0}}"
     )
     flip_js = """(function(){
 var card=document.createElement('div');card.id='flipcard';
