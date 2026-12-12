@@ -238,6 +238,7 @@ function toggleHot(){
     var el=document.getElementById('hotchart');
     if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
     if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
+    var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];})));
     HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
       dataZoom:[{type:'inside'}],
       xAxis:{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
@@ -246,8 +247,8 @@ function toggleHot(){
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
         markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
           {offset:0,color:'rgba(27,158,62,0.16)'},
-          {offset:0.467,color:'rgba(200,162,0,0.16)'},
-          {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:1.8}]]},
+          {offset:0.7/(HB-0.3),color:'rgba(200,162,0,0.16)'},
+          {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}}]});
@@ -465,7 +466,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='brk'></span>"
                  f"<span class='chip'><span style='color:{L}'>季节：</span><span style='color:{sc_}'>{season}</span></span>"
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
-                 f"{hot['n_hot']}/{hot['n_total']} 只（≥5亿）</span></span>"
+                 f"{hot['n_hot']}/{hot['n_total']}（≥5亿）</span></span>"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
