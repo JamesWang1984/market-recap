@@ -442,18 +442,19 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         mh = MON_HOT.get(dt.datetime.strptime(date, "%Y-%m-%d").month, 1.0)
         season = "偏热" if mh >= 1.05 else ("偏冷" if mh <= 0.95 else "中性")
         s3v_ = hot.get("s3")
-        br_cls = " bad" if (s3v_ is not None and s3v_ >= 1.1) else (" ok" if (s3v_ is not None and s3v_ <= 0.9) else "")
-        se_cls = " bad" if season == "偏热" else (" ok" if season == "偏冷" else "")
+        br_cls = " bad" if (s3v_ is not None and s3v_ >= 1.1) else (" ok" if (s3v_ is not None and s3v_ <= 0.9) else " warn")
+        se_cls = " bad" if season == "偏热" else (" ok" if season == "偏冷" else " warn")
+        mx_cls = ["ok", "warn", "bad"][_mx]
         _cols = {"冷": "#1a56c4", "温": "#c25e00", "热": "#c62828"}
         _mx = max(range(3), key=lambda k: tr_[k])
         prob_html = "·".join(f"<span style='color:{_cols['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
                              f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
-                 f"<span class='chip {cls_}'>热度 {hot['hot10_x']:.2f}</span>"
-                 f"<span class='chip'>明日 {prob_html}</span>"
-                 f"<span class='chip{se_cls}'>季节 {season}</span>"
-                 f"<span class='chip{br_cls}'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
+                 f"<span class='chip {cls_}'>热度：{hot['hot10_x']:.2f}</span>"
+                 f"<span class='chip {mx_cls}'>明日：{prob_html}</span>"
+                 f"<span class='chip{se_cls}'>季节：{season}</span>"
+                 f"<span class='chip{br_cls}'>广度：{hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
                  f"<span class='chip' style='color:#2a5298'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
