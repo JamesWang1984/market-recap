@@ -235,9 +235,9 @@ function toggleHot(){
   var draw=function(){
     var el=document.getElementById('hotchart');
     if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
-    el.innerHTML='';
-    HOTCH=HOTCH||echarts.init(el);
+    if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
     HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
+      dataZoom:[{type:'inside'}],
       xAxis:{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
       yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
@@ -245,6 +245,7 @@ function toggleHot(){
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#8a8f99'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#8a8f99'}}]}}]});
+    HOTCH.resize();
   };
   if(window.echarts)return draw();
   var el=document.getElementById('hotchart');
@@ -439,20 +440,23 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         s3v_ = hot.get("s3")
         br_cls = " bad" if (s3v_ is not None and s3v_ >= 1.1) else (" ok" if (s3v_ is not None and s3v_ <= 0.9) else "")
         se_cls = " bad" if season == "偏热" else (" ok" if season == "偏冷" else "")
+        _cols = {"冷": "#1a56c4", "温": "#c25e00", "热": "#c62828"}
+        _mx = max(range(3), key=lambda k: tr_[k])
+        prob_html = "·".join(f"<b style='color:{_cols['冷温热'[k]] if k == _mx else '#8a8f99'}'>"
+                             f"{'冷温热'[k]}{tr_[k]:.0%}</b>" for k in range(3))
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip {cls_}' style='font-weight:600'>热度 {hot['hot10_x']:.2f}</span>"
-                 f"<span class='chip'>明日 <b style='color:#1a56c4'>冷{tr_[0]:.0%}</b>"
-                 f"·<b style='color:#c25e00'>温{tr_[1]:.0%}</b>·<b style='color:#c62828'>热{tr_[2]:.0%}</b></span>"
-                 f"<span class='chip{br_cls}'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
+                 f"<span class='chip'>明日 {prob_html}</span>"
                  f"<span class='chip{se_cls}'>季节 {season}</span>"
+                 f"<span class='chip{br_cls}'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
                  f"<span class='chip' style='margin-left:auto;color:#2a5298'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"前10成交额/20日均线（强度）· 冷≤{HOT_TH[0]} · 热&gt;{HOT_TH[1]} · 点击仪表条收起</div></div>")
+                 f"前10成交额/20日均线（强度）· 冷≤{HOT_TH[0]} · 热&gt;{HOT_TH[1]} · 图内可拖动缩放 · 点击仪表条收起</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "<b>热度</b> = 前10成交额合计 / 其20日均值，&gt;1.12 热（红）、0.88~1.12 温（橙）、≤0.88 冷（蓝）；"
