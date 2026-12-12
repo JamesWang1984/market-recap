@@ -245,11 +245,11 @@ function toggleHot(){
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
         markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
-          {offset:0,color:'rgba(27,158,62,0.10)'},
-          {offset:0.387,color:'rgba(27,158,62,0.10)'},
-          {offset:0.467,color:'rgba(200,162,0,0.10)'},
-          {offset:0.547,color:'rgba(229,57,53,0.12)'},
-          {offset:1,color:'rgba(229,57,53,0.12)'}])}},{xAxis:'max',yAxis:1.8}]]},
+          {offset:0,color:'rgba(27,158,62,0.16)'},
+          {offset:0.387,color:'rgba(27,158,62,0.16)'},
+          {offset:0.467,color:'rgba(200,162,0,0.16)'},
+          {offset:0.547,color:'rgba(229,57,53,0.14)'},
+          {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:1.8}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}}]});
@@ -456,8 +456,9 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
             bc = HOT_C["冷"]
         else:
             bc = HOT_C["温"]
-        prob_html = "·".join(f"<span style='color:{HOT_C['冷温热'[k]]}'>{'冷温热'[k]}{tr_[k]:.0%}</span>"
-                             for k in range(3))
+        _mx = max(range(3), key=lambda k: tr_[k])
+        prob_html = "·".join(f"<span style='color:{HOT_C['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
+                             f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         L = HOT_LAB
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
