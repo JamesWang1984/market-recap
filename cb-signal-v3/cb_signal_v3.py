@@ -246,9 +246,7 @@ function toggleHot(){
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
         markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
           {offset:0,color:'rgba(27,158,62,0.16)'},
-          {offset:0.387,color:'rgba(27,158,62,0.16)'},
           {offset:0.467,color:'rgba(200,162,0,0.16)'},
-          {offset:0.547,color:'rgba(229,57,53,0.14)'},
           {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:1.8}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
