@@ -242,6 +242,10 @@ function toggleHot(){
       yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
+        markArea:{silent:true,data:[
+          [{yAxis:0.30,itemStyle:{color:'rgba(26,86,196,0.06)'}},{yAxis:D.hotth[0]}],
+          [{yAxis:D.hotth[0],itemStyle:{color:'rgba(194,94,0,0.06)'}},{yAxis:D.hotth[1]}],
+          [{yAxis:D.hotth[1],itemStyle:{color:'rgba(198,40,40,0.07)'}},{yAxis:1.8}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#8a8f99'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#8a8f99'}}]}}]});
@@ -442,11 +446,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         se_cls = " bad" if season == "偏热" else (" ok" if season == "偏冷" else "")
         _cols = {"冷": "#1a56c4", "温": "#c25e00", "热": "#c62828"}
         _mx = max(range(3), key=lambda k: tr_[k])
-        prob_html = "·".join(f"<b style='color:{_cols['冷温热'[k]] if k == _mx else '#8a8f99'}'>"
-                             f"{'冷温热'[k]}{tr_[k]:.0%}</b>" for k in range(3))
+        prob_html = "·".join(f"<span style='color:{_cols['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
+                             f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
-                 f"<span class='chip {cls_}' style='font-weight:600'>热度 {hot['hot10_x']:.2f}</span>"
+                 f"<span class='chip {cls_}'>热度 {hot['hot10_x']:.2f}</span>"
                  f"<span class='chip'>明日 {prob_html}</span>"
                  f"<span class='chip{se_cls}'>季节 {season}</span>"
                  f"<span class='chip{br_cls}'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
@@ -456,7 +460,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"前10成交额/20日均线（强度）· 冷≤{HOT_TH[0]} · 热&gt;{HOT_TH[1]} · 图内可拖动缩放 · 点击仪表条收起</div></div>")
+                 f"前10成交额/20日均线（强度）· 背景蓝=冷 / 橙=温 / 红=热</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "<b>热度</b> = 前10成交额合计 / 其20日均值，&gt;1.12 热（红）、0.88~1.12 温（橙）、≤0.88 冷（蓝）；"
