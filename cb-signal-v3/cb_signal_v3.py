@@ -243,9 +243,9 @@ function toggleHot(){
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
         markArea:{silent:true,data:[
-          [{yAxis:0.30,itemStyle:{color:'rgba(26,86,196,0.06)'}},{yAxis:D.hotth[0]}],
-          [{yAxis:D.hotth[0],itemStyle:{color:'rgba(194,94,0,0.06)'}},{yAxis:D.hotth[1]}],
-          [{yAxis:D.hotth[1],itemStyle:{color:'rgba(198,40,40,0.07)'}},{yAxis:1.8}]]},
+          [{yAxis:0.30,itemStyle:{color:'#e8f0fe'}},{yAxis:D.hotth[0]}],
+          [{yAxis:D.hotth[0],itemStyle:{color:'#fff4e5'}},{yAxis:D.hotth[1]}],
+          [{yAxis:D.hotth[1],itemStyle:{color:'#fde8e8'}},{yAxis:1.8}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#8a8f99'}},
                 {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#8a8f99'}}]}}]});
@@ -449,12 +449,12 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         prob_html = "·".join(f"<span style='color:{_cols['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
                              f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
-                 f"display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
+                 f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip {cls_}'>热度 {hot['hot10_x']:.2f}</span>"
                  f"<span class='chip'>明日 {prob_html}</span>"
                  f"<span class='chip{se_cls}'>季节 {season}</span>"
                  f"<span class='chip{br_cls}'>广度 {hot['n_hot']}/{hot['n_total']} 只≥5亿</span>"
-                 f"<span class='chip' style='margin-left:auto;color:#2a5298'>历史曲线 ▾</span></div>"
+                 f"<span class='chip' style='color:#2a5298'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
