@@ -16,6 +16,7 @@ import datetime as dt
 import html
 import json
 import os
+import re
 import sys
 import time
 
@@ -292,7 +293,7 @@ def redeem_risk(today: pd.DataFrame, date: str) -> pd.Series:
     reason = pd.Series("", index=today.index)
     try:
         r = requests.post("https://www.jisilu.cn/data/cbnew/redeem_list/", params={"___jsl": "LST___t=1"},
-                          json={"rp": "50"}, timeout=20,
+                          json={"rp": "1000"}, timeout=20,
                           headers={**UA, "X-Requested-With": "XMLHttpRequest", "Referer": "https://www.jisilu.cn/data/cbnew/"})
         info = {x["cell"]["bond_id"]: x["cell"] for x in r.json()["rows"]}
     except Exception as e:
@@ -312,6 +313,19 @@ def redeem_risk(today: pd.DataFrame, date: str) -> pd.Series:
             reason[i] = f"{c['delist_dt'][5:]} 最后交易"
         elif icon != "G" and real >= need - 5:
             reason[i] = f"强赎计数 {real}/{need}，可能随时公告"
+    # 不赎承诺（G）：解析承诺到期/计数重开日，≤60 天给页面倒计时提醒（不剔除）
+    pdays = {}
+    for code, c in info.items():
+        if (c.get("redeem_icon") or "") != "G":
+            continue
+        ds = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日", str(c.get("force_redeem") or ""))
+        if not ds:
+            continue
+        end = max(pd.Timestamp(int(y), int(m), int(d)) for y, m, d in ds)
+        d2 = (end - pd.Timestamp(date)).days
+        if 0 <= d2 <= 60:
+            pdays[code] = d2
+    today["pexp"] = today["code"].map(pdays)
     return reason
 
 

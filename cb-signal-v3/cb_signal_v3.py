@@ -198,6 +198,7 @@ function chips(r){
   return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
+   (r.pexp!=null?'<span class="chip warn">不赎承诺 '+r.pexp+' 天后到期</span>':'')+
    (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
@@ -214,6 +215,7 @@ function card(r,qd,inList){
   var inM=WM[r.code]!=null;
   var tags='<span class="chip ok">V3模型</span>'+
     '<span class="chip">模型分 <b class="'+cl(r.ms)+'">'+ms+'</b></span>'+
+    (r.pexp!=null?'<span class="chip warn">不赎承诺 '+r.pexp+' 天后到期（计数重开）</span>':'')+
     ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'');
   var kv='<div><span>参考买价</span><b class="'+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</b></div>'+
      '<div class="pos"><span>建议仓位</span><b>'+(inM?Math.round(WM[r.code]*POSD2*100)+'%':'-')+'</b></div>'+
@@ -427,6 +429,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         rows.append(dict(code=r["code"], name=r["name"], bsym=r["bsym"], ssym=r["ssym"], cp=round(r["conv_price"], 4),
                          price=r["price"], r_cb=round(r["r_cb"], 6), r_stk=round(r["r_stk"], 6), amount=round(r["amount"]),
                          premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
+                         pexp=None if pd.isna(r.get("pexp")) else int(r["pexp"]),
                          stat=charts.get(r["code"], {}).get("stat"),
                          ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
     mi = CM.meta_info()
@@ -491,7 +494,10 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "，仅在模型不可用时使用。<br>"
               "<b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；低开 &lt;1% 或 &gt;5% → 开盘即卖。"
               "2024-26 样本外（叠加 D2）：挂+0.5% 年化 101.5%/夏普 4.45/回撤 -5.3%；挂回本价（零拟合稳健版）92.9%/4.16/-5.4%；"
-              "现行开盘卖 59.5%/3.01/-4.2%。结算记录仍按开盘卖口径，新规则盘中手动执行。</div></details>")
+              "现行开盘卖 59.5%/3.01/-4.2%。结算记录仍按开盘卖口径，新规则盘中手动执行。<br>"
+              "<b>不赎承诺倒计时</b> = 集思录 G 状态票的承诺到期/强赎计数重开日（≤60 天时显示黄色提醒，不剔除）："
+              "到期后计数重新起算，若再次满足条件并公告强赎，高溢价转债会在 2~3 个交易日内溢价压向 0、价格向转股价值收敛"
+              "（2020-26 高溢价案例公告后累计 -24%~-58%）；低溢价票影响有限。公告前无预警，倒计时只是提醒关注公告风险。</div></details>")
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
     elif len(ex):
