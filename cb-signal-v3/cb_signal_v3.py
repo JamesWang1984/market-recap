@@ -500,6 +500,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "（2020-26 高溢价案例公告后累计 -24%~-58%）；低溢价票影响有限。公告前无预警，倒计时只是提醒关注公告风险。</div></details>")
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"
+    elif t.attrs.get("redeem_ok") == "backup":
+        excl = "<div class='empty'>集思录不可用：本次用东财备用源过滤（到期日 + 深度强赎区），无承诺倒计时/计数明细，买前请自行确认</div>"
     elif len(ex):
         excl = "<div class='box'>" + "".join(
             f"<div class='row ex'><div class='rk'>{int(r['rank_all'])}</div><div class='mid'><div class='nm'>{html.escape(r['name'])} "

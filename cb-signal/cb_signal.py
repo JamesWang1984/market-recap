@@ -58,7 +58,7 @@ def cb_list() -> pd.DataFrame:
     url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
     p = {"sortColumns": "PUBLIC_START_DATE", "sortTypes": "-1", "pageSize": "500", "pageNumber": "1",
          "reportName": "RPT_BOND_CB_LIST",
-         "columns": "SECURITY_CODE,SECURITY_NAME_ABBR,CONVERT_STOCK_CODE,SECURITY_SHORT_NAME,LISTING_DATE,DELIST_DATE,ACTUAL_ISSUE_SCALE",
+         "columns": "SECURITY_CODE,SECURITY_NAME_ABBR,CONVERT_STOCK_CODE,SECURITY_SHORT_NAME,LISTING_DATE,DELIST_DATE,ACTUAL_ISSUE_SCALE,EXPIRE_DATE",
          "quoteColumns": "f235~10~SECURITY_CODE~TRANSFER_PRICE",
          "source": "WEB", "client": "WEB"}
     first = get_json(url, p)
@@ -70,9 +70,10 @@ def cb_list() -> pd.DataFrame:
     d = d[d["LISTING_DATE"].notna() & d["DELIST_DATE"].isna()].copy()
     d["LISTING_DATE"] = pd.to_datetime(d["LISTING_DATE"])
     d["TRANSFER_PRICE"] = pd.to_numeric(d["TRANSFER_PRICE"], errors="coerce")
+    d["EXPIRE_DATE"] = pd.to_datetime(d["EXPIRE_DATE"])
     return d.rename(columns={"SECURITY_CODE": "code", "SECURITY_NAME_ABBR": "name", "CONVERT_STOCK_CODE": "scode",
                              "SECURITY_SHORT_NAME": "sname", "LISTING_DATE": "list_date", "TRANSFER_PRICE": "conv_price",
-                             "ACTUAL_ISSUE_SCALE": "issue_size"})
+                             "ACTUAL_ISSUE_SCALE": "issue_size", "EXPIRE_DATE": "expire_date"})
 
 
 def tencent(symbols) -> dict:
@@ -289,19 +290,33 @@ def load_hist() -> pd.DataFrame:
 
 
 def redeem_risk(today: pd.DataFrame, date: str) -> pd.Series:
-    """集思录强赎状态 → 与策略不兼容/有突发风险的原因（空串 = 正常）"""
+    """集思录强赎状态 → 与策略不兼容/有突发风险的原因（空串 = 正常）
+    主源失败时退化为东财备用：到期日（EXPIRE_DATE）+ 深度强赎触发区（转股价值≥150，按溢价反推）"""
     reason = pd.Series("", index=today.index)
+    limit = pd.Timestamp(date) + pd.Timedelta(days=30)
     try:
         r = requests.post("https://www.jisilu.cn/data/cbnew/redeem_list/", params={"___jsl": "LST___t=1"},
                           json={"rp": "1000"}, timeout=20,
                           headers={**UA, "X-Requested-With": "XMLHttpRequest", "Referer": "https://www.jisilu.cn/data/cbnew/"})
         info = {x["cell"]["bond_id"]: x["cell"] for x in r.json()["rows"]}
     except Exception as e:
-        print("集思录强赎数据获取失败，本次不做强赎过滤：", e)
-        today.attrs["redeem_ok"] = False
+        print("集思录强赎数据获取失败，改用东财备用过滤：", e)
+        try:
+            cl = cb_list()
+            exp = dict(zip(cl["code"], pd.to_datetime(cl["expire_date"])))
+            cv = today["price"] / (1 + today["premium"] / 100)
+            for i, code in today["code"].items():
+                e0 = exp.get(code)
+                if e0 is not None and pd.notna(e0) and e0 <= limit:
+                    reason[i] = f"{e0:%m-%d} 到期（备用源）"
+                elif cv.get(i, 0) >= 150:
+                    reason[i] = "深度强赎区（备用口径，请核实）"
+            today.attrs["redeem_ok"] = "backup"
+        except Exception as e2:
+            print("东财备用源也失败，本次不做强赎过滤：", e2)
+            today.attrs["redeem_ok"] = False
         return reason
     today.attrs["redeem_ok"] = True
-    limit = pd.Timestamp(date) + pd.Timedelta(days=30)
     for i, code in today["code"].items():
         c = info.get(code)
         if not c:
