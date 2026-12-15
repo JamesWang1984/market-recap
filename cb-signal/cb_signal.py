@@ -129,7 +129,7 @@ def snapshot() -> pd.DataFrame:
 # ---------------------------------------------------------------- 复盘图数据（页面点击候选显示）
 COST = 0.0004
 PRIOR = dict(p=0.517, win=0.0139, loss=0.0087, n=30)   # n=先验权重（相当于 30 笔）
-LIMIT_UP = 0.195                                         # 收盘涨幅 ≥19.5% 视为买不进
+LIMIT_TOL = 1e-6                                         # 涨停价比较容差；涨停价=昨收×1.2 四舍五入至 0.001（沪深转债 ±20%）
 MAX_POS = 1 / 3                                          # 单只上限
 GAP_STRONG, GAP_BOOST = 0.06, 1.5
 CONC_CAP = 0.75
@@ -371,7 +371,8 @@ def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
     t["ok_rank"] = (t["rank"] <= TOP) & (t["top_days"] >= MIN_DAYS_TOP)
     t["ok_gap"] = t["gap"] > 0
     t["ok_prem"] = t["premium"] > t["prem_ma5"]
-    t["limit_up"] = t["r_cb"] >= LIMIT_UP
+    t["limit_px"] = (t["prev"] * 1.2).round(3)           # 沪深转债 ±20%，tick 0.001
+    t["limit_up"] = t["price"] >= t["limit_px"] - LIMIT_TOL
     cand = t["ok_rank"] & t["ok_gap"] & t["ok_prem"] & ~young & (t["amount"] >= 1e7) & ~t["limit_up"]
     t["cand"] = cand
     sel = t[cand].sort_values("amount", ascending=False).head(N_PICK).index
@@ -569,7 +570,7 @@ function evalRows(qdate){
     r.gap=r.r_cb-r.r_stk;
     r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
     r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
-    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&!r.lu;
     r.pick=r.cand&&n<NPICK;if(r.pick)n++;
   });
   return rs;
@@ -578,7 +579,7 @@ function chips(r){
   return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
-   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
+   (r.lu?'<span class="chip warn">涨停 买不进</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
 var OPEN={},WS={},WC={},WM={};
@@ -739,12 +740,13 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
     for _, r in t.head(2 * TOP).iterrows():
         rows.append(dict(code=r["code"], name=r["name"], bsym=r["bsym"], ssym=r["ssym"], cp=round(r["conv_price"], 4),
                          price=r["price"], r_cb=round(r["r_cb"], 6), r_stk=round(r["r_stk"], 6), amount=round(r["amount"]),
-                         premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
+                         premium=round(r["premium"], 3), young=bool(r["young"]), lu=bool(r["limit_up"]),
+                         ph=ph.get(r["code"], []),
                          stat=charts.get(r["code"], {}).get("stat"),
                          ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
     mi = cb_model.meta_info()
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=TOP, npick=N_PICK,
-                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST, lim=LIMIT_UP,
+                gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST,
                 cap=CONC_CAP, mhi=MODEL_HI, mw=list(MODEL_W), mtrain=mi.get("train_end", "-"), rows=rows)
     if t.attrs.get("redeem_ok") is False:
         excl = "<div class='empty'>集思录强赎数据获取失败，本次未做强赎过滤，买前请自行确认</div>"

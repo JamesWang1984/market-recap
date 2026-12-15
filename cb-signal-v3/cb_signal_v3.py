@@ -190,7 +190,7 @@ function evalRows(qdate){
     r.gap=r.r_cb-r.r_stk;
     r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
     r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
-    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&r.r_cb<D.lim;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&!r.lu;
   });
   return rs;
 }
@@ -199,7 +199,7 @@ function chips(r){
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
    (r.pexp!=null?'<span class="chip warn">不赎承诺 '+r.pexp+' 天后到期</span>':'')+
-   (r.r_cb>=D.lim?'<span class="chip warn">涨停 买不进</span>':'')+
+   (r.lu?'<span class="chip warn">涨停 买不进</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
 var OPEN={},WM={},POSD2=0;
@@ -428,14 +428,15 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     for _, r in t.head(2 * S.TOP).iterrows():
         rows.append(dict(code=r["code"], name=r["name"], bsym=r["bsym"], ssym=r["ssym"], cp=round(r["conv_price"], 4),
                          price=r["price"], r_cb=round(r["r_cb"], 6), r_stk=round(r["r_stk"], 6), amount=round(r["amount"]),
-                         premium=round(r["premium"], 3), young=bool(r["young"]), ph=ph.get(r["code"], []),
+                         premium=round(r["premium"], 3), young=bool(r["young"]), lu=bool(r["limit_up"]),
+                         ph=ph.get(r["code"], []),
                          pexp=None if pd.isna(r.get("pexp")) else int(r["pexp"]),
                          stat=charts.get(r["code"], {}).get("stat"),
                          ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
     mi = CM.meta_info()
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=S.TOP, npick=S.N_PICK,
                 gen=f"{dt.datetime.now(S.TZ):%Y%m%d%H%M}", cost=S.COST, mhi=S.MODEL_HI, mw=list(S.MODEL_W),
-                lim=S.LIMIT_UP, mtrain=mi.get("train_end", "-"), rows=rows)
+                mtrain=mi.get("train_end", "-"), rows=rows)
     # ---- 热度仪表（数值入标签、颜色表状态、三态概率、可展开历史曲线）
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
