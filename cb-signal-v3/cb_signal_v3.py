@@ -190,7 +190,7 @@ function evalRows(qdate){
     r.gap=r.r_cb-r.r_stk;
     r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
     r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
-    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&!r.lu;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7;
   });
   return rs;
 }
@@ -199,7 +199,7 @@ function chips(r){
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
    (r.pexp!=null?'<span class="chip warn">不赎承诺 '+r.pexp+' 天后到期</span>':'')+
-   (r.lu?'<span class="chip warn">涨停 买不进</span>':'')+
+   (r.lu?'<span class="chip warn">涨停</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
 var OPEN={},WM={},POSD2=0;

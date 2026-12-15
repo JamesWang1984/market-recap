@@ -373,7 +373,7 @@ def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
     t["ok_prem"] = t["premium"] > t["prem_ma5"]
     t["limit_px"] = (t["prev"] * 1.2).round(3)           # 沪深转债 ±20%，tick 0.001
     t["limit_up"] = t["price"] >= t["limit_px"] - LIMIT_TOL
-    cand = t["ok_rank"] & t["ok_gap"] & t["ok_prem"] & ~young & (t["amount"] >= 1e7) & ~t["limit_up"]
+    cand = t["ok_rank"] & t["ok_gap"] & t["ok_prem"] & ~young & (t["amount"] >= 1e7)
     t["cand"] = cand
     sel = t[cand].sort_values("amount", ascending=False).head(N_PICK).index
     t["pick"] = t.index.isin(sel)
@@ -570,7 +570,7 @@ function evalRows(qdate){
     r.gap=r.r_cb-r.r_stk;
     r.ma5=p4.length>=4?(p4.reduce(function(s,x){return s+x[1];},0)+r.premium)/5:null;
     r.ok_rank=r.rank<=TOP&&r.top_days>=2;r.ok_gap=r.gap>0;r.ok_prem=r.ma5!=null&&r.premium>r.ma5;
-    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7&&!r.lu;
+    r.cand=r.ok_rank&&r.ok_gap&&r.ok_prem&&!r.young&&r.amount>=1e7;
     r.pick=r.cand&&n<NPICK;if(r.pick)n++;
   });
   return rs;
@@ -579,7 +579,7 @@ function chips(r){
   return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
-   (r.lu?'<span class="chip warn">涨停 买不进</span>':'')+
+   (r.lu?'<span class="chip warn">涨停</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
 var OPEN={},WS={},WC={},WM={};
