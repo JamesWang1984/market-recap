@@ -738,6 +738,8 @@ def main() -> int:
             S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
             with open(NOTIFIED3, "w", encoding="utf-8") as f:
                 json.dump({"date": date, "sig": sig, "closed": 1}, f)
+        elif not (dt.time(14, 10) <= now.time() <= dt.time(15, 10)):
+            print("盘中推送时刻异常（Actions cron 延迟补跑），只更新页面不推送")
         elif last.get("date") == date and last.get("sig") == sig:
             print("V3 入选与上次推送相同，不重复推送")
         else:

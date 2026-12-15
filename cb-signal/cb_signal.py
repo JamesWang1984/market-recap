@@ -875,6 +875,8 @@ def main() -> int:
         last = json.load(open(NOTIFIED, encoding="utf-8")) if os.path.exists(NOTIFIED) else {}
         if mode == "close" and last.get("date") == date:
             print("收盘模式：今日盘中已推送过，不再推送")
+        elif mode == "signal" and not (dt.time(14, 10) <= dt.datetime.now(TZ).time() <= dt.time(15, 10)):
+            print("盘中推送时刻异常（Actions cron 延迟补跑），只更新页面不推送")
         elif last.get("date") == date and last.get("sig") == sig:
             print("入选与上次推送相同，不重复推送")
         else:
