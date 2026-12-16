@@ -537,6 +537,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         "#flipbtn{position:fixed;top:14px;right:14px;z-index:99;color:#fff;font-size:12px;font-family:inherit;"
         "background:rgba(30,60,114,.92);border:1px solid rgba(255,255,255,.5);border-radius:14px;"
         "padding:5px 12px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}"
+        "#flipbtn.btm{top:auto;bottom:14px}"
         "#gauge .brk{display:none}"
         "@media(max-width:480px){#gauge .brk{display:block;flex-basis:100%;height:0}}"
     )
@@ -554,6 +555,7 @@ document.body.appendChild(btn);
 var on=false;
 btn.addEventListener('click',function(){
   on=!on;card.classList.toggle('on',on);
+  btn.classList.toggle('btm',on);
   btn.textContent=on?'⇄ 返回V3':'⇄ 原版';
   if(on&&!fr.src)fr.src='https://jameswang1984.github.io/market-recap/cb-signal/';
   if(typeof hide=='function')hide();
