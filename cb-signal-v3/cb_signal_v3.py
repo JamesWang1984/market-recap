@@ -559,6 +559,12 @@ btn.addEventListener('click',function(){
   if(typeof hide=='function')hide();
   window.scrollTo(0,0);
 });
+setInterval(function(){
+  if(!on)return;
+  var hid=false;
+  try{var d=fr.contentDocument;if(d){var ov=d.getElementById('ov');hid=!!(ov&&ov.style.display==='block');}}catch(e){}
+  btn.style.display=hid?'none':'';
+},400);
 })();
 """
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">

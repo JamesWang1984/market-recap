@@ -1,7 +1,7 @@
 {
  "date": "2026-12-16",
- "mode": "close",
- "qtime": "20261216152048",
+ "mode": "signal",
+ "qtime": "20261216160139",
  "model": "v3",
  "picks": [
   {
