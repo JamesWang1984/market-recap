@@ -1,63 +1,35 @@
 {
  "date": "2026-12-21",
  "mode": "signal",
-<<<<<<< HEAD
- "qtime": "20261221144841",
-=======
  "qtime": "20261221144057",
->>>>>>> origin/main
  "model": "v3",
  "picks": [
   {
    "code": "111012",
    "name": "福新转债",
-<<<<<<< HEAD
-   "price": 821.422,
-   "amount": 13229350000.0,
-   "gap": 0.0395,
-   "premium": 66.048,
-   "prem_ma5": 58.42
-=======
    "price": 802.759,
    "amount": 12747890000.0,
    "gap": 0.0136,
    "premium": 62.2753,
    "prem_ma5": 57.6655
->>>>>>> origin/main
   },
   {
    "code": "123176",
    "name": "精测转2",
-<<<<<<< HEAD
-   "price": 242.827,
-   "amount": 1535210000.0,
-   "gap": 0.0064,
-   "premium": 23.112,
-   "prem_ma5": 22.9786
-=======
    "price": 242.319,
    "amount": 1507070000.0,
    "gap": 0.0059,
    "premium": 23.0478,
    "prem_ma5": 22.9658
->>>>>>> origin/main
   },
   {
    "code": "118058",
    "name": "微导转债",
-<<<<<<< HEAD
-   "price": 237.259,
-   "amount": 1402520000.0,
-   "gap": 0.0132,
-   "premium": 30.1211,
-   "prem_ma5": 29.8186
-=======
    "price": 237.109,
    "amount": 1382380000.0,
    "gap": 0.0133,
    "premium": 30.1461,
    "prem_ma5": 29.8236
->>>>>>> origin/main
   }
  ]
 }
