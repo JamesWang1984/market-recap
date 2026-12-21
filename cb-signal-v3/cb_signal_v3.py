@@ -241,8 +241,11 @@ function toggleHot(){
     if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
     if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
     var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];}))*1.06);
+    var HN=D.hot.length;
+    var cut=new Date(D.hot[HN-1][0]);cut.setMonth(cut.getMonth()-3);
+    var H0=0;for(var hi=0;hi<HN;hi++){if(new Date(D.hot[hi][0])>=cut){H0=hi;break;}}
     HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
-      dataZoom:[{type:'inside'}],
+      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1}],
       xAxis:{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
       yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
@@ -477,7 +480,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"前10成交额/20日均线（强度）· 背景渐变 绿=冷 → 黄=温 → 红=热</div></div>")
+                 f"默认近3个月 · 按住拖拽/滚轮缩放可看更早 · 强度=前10成交额/20日均线 · 背景绿=冷 → 黄=温 → 红=热</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "配色统一：热=红、温=黄、冷=绿（与转债价格红绿一致），标签名蓝色。<br>"
