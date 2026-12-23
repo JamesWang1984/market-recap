@@ -226,7 +226,7 @@ function card(r,qd,inList){
     '<div class="kv">'+kv+'</div>'+annHtml(r)+
     '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
-    '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
+    '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked,'+(inM?(WM[r.code]*POSD2).toFixed(4):'null')+')">'+
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
 }
 function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
@@ -315,9 +315,9 @@ draw(D.date,'<span class="dot"></span>定时快照 '+D.date.slice(5)+' '+D.qtime
 refresh();
 setInterval(function(){if(trading())refresh();},15000);
 function saveTR(){localStorage.setItem('cb3Trades',JSON.stringify(TR));}
-function tick(code,name,sym,d,on){
+function tick(code,name,sym,d,on,pos){
   TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
-  if(on)TR.push({d:d,code:code,name:name,sym:sym});
+  if(on)TR.push({d:d,code:code,name:name,sym:sym,pos:pos==null?null:+(+pos).toFixed(4)});
   saveTR();mine();drawAgain();
 }
 function untick(i){if(confirm('删除这条记录？')){TR.splice(i,1);saveTR();mine();drawAgain();}}
@@ -340,8 +340,14 @@ function mine(){
     if(done.length){
       var net=done.map(function(x){return x.s/x.b-1-D.cost;}),win=net.filter(function(v){return v>0;}).length;
       var avg=net.reduce(function(a,b){return a+b;},0)/net.length,cum=net.reduce(function(a,v){return a*(1+v);},1)-1;
+      var byday={};done.forEach(function(x){(byday[x.d]=byday[x.d]||[]).push(x);});
+      var cum2=1;Object.keys(byday).sort().forEach(function(k){
+        var g=byday[k],dr=0,lp=g.filter(function(x){return x.pos==null;}).length;
+        g.forEach(function(x){dr+=(x.s/x.b-1-D.cost)*(x.pos!=null?x.pos:(lp?1/lp:0));});
+        cum2*=1+dr;});cum2-=1;
       html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
-        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span>累计(复利)</span></div></div>';
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span title="每笔按满仓100%连乘">累计(复利)</span></div>'+
+        '<div><b class="'+cl(cum2)+'">'+pc(cum2,1)+'</b><span title="按勾选时的建议仓位(档位×D2)加权逐日复利；旧记录当日等权">组合复利</span></div></div>';
     }
     html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
       TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
