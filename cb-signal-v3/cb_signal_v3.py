@@ -264,10 +264,25 @@ function toggleHot(){
     var HN=D.hot.length;
     var cut=new Date(D.hot[HN-1][0]);cut.setMonth(cut.getMonth()-3);
     var H0=0;for(var hi=0;hi<HN;hi++){if(new Date(D.hot[hi][0])>=cut){H0=hi;break;}}
-    HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
-      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1}],
-      xAxis:{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
-      yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
+    var MHM={};(D.mhist||[]).forEach(function(x){MHM[x[0]]=x;});
+    var hasMH=(D.mhist||[]).length>0;
+    var mh=function(k){return D.hot.map(function(x){var v=(MHM[x[0]]||[])[k];return v==null?null:v;});};
+    var g1=hasMH?{left:44,right:52,top:14,height:'42%'}:{left:44,right:16,top:16,bottom:28};
+    var mser=hasMH?[0,1,2,3].map(function(k){
+      var c=k<2?'#7b1fa2':'#00897b',ax=k<2?1:2;
+      return {type:'line',xAxisIndex:1,yAxisIndex:ax,showSymbol:false,connectNulls:true,
+        lineStyle:{width:k%2?1:1.3,color:c,type:k%2?'dashed':'solid'},itemStyle:{color:c},data:mh(k+1)};}) : [];
+    if(hasMH&&D.on&&D.on.te){mser[3].markLine={symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
+      data:[{xAxis:D.on.te.slice(2),label:{formatter:'训练截止',fontSize:10,color:'#8a8f99'}}]};}
+    HOTCH.setOption({grid:hasMH?[g1,{left:44,right:52,top:'62%',height:'26%'}]:g1,
+      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:hasMH?[0,1]:0}],
+      xAxis:hasMH?[{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
+                   {type:'category',gridIndex:1,data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{show:false}}]
+                 :{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
+      yAxis:hasMH?[{type:'value',scale:true,axisLabel:{fontSize:10}},
+                   {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(2);}}},
+                   {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10}}]
+                 :{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
         markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
@@ -281,7 +296,7 @@ function toggleHot(){
         connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
           data:[{yAxis:0.9,label:{formatter:'广冷 0.9',fontSize:10,color:'#b07414'}},
-                {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}]});
+                {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}].concat(mser)});
     HOTCH.resize();
   };
   if(window.echarts)return draw();
@@ -481,7 +496,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
     data["bhot"] = hot.get("bhist") or []
-    # ---- 线上模型体检（同一模型双窗：季度=自 train_end 的 OOS 累积；10 日=最近滚动）
+    # ---- 线上模型体检（同一模型双窗：60d/10d 滚动 + 历史序列）
     data["on"] = {}
     on_csv = os.path.join(STATE3, "online_10d.csv")
     if os.path.exists(on_csv):
@@ -492,7 +507,19 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                               t3q=None if pd.isna(on["top3_q"]) else float(on["top3_q"]),
                               oq=int(on["oos_q"]), nq=int(on["n_q"]), vq=str(on["vq"]),
                               ic10=float(on["ic10"]), t310=float(on["top3_10"]),
-                              oos=int(on["oos_n"]), n=int(on["n_win"]))
+                              oos=int(on["oos_n"]), n=int(on["n_win"]), v10=str(on["v10"]))
+        except Exception:
+            pass
+    data["mhist"] = []
+    mh_csv = os.path.join(STATE3, "online_hist.csv")
+    if os.path.exists(mh_csv):
+        try:
+            hs = pd.read_csv(mh_csv).dropna(subset=["ic60"])
+            hot_dates = {x[0] for x in (hot.get("hist") or [])}
+            if hot_dates:
+                hs = hs[hs["date"].isin(hot_dates)]
+            data["mhist"] = [[r["date"], float(r["ic60"]), float(r["t360"]), float(r["ic10"]), float(r["t310"])]
+                             for _, r in hs.iterrows()]
         except Exception:
             pass
     data["hotth"] = list(HOT_TH)
@@ -522,16 +549,13 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            q_ok = on_["oq"] > 0
-            q10_ok = on_["oos"] >= 5
-            qc = (HOT_C["冷"] if on_["vq"] == "正常" else HOT_C["温"] if on_["vq"] == "观察" else HOT_C["热"]) if q_ok else "#a0a4ab"
-            qtag = f"OOS {on_['oq']}/{on_['nq']}" if q_ok else "样本内·待OOS"
-            oc = HOT_C["冷"] if q10_ok else "#a0a4ab"
-            tag = f"OOS {on_['oos']}/{on_['n']}" if on_["oos"] else "样本内·待OOS"
-            on_html = (f"<span class='chip' title='训练至 {on_['te']}'><span style='color:{L}'>模型季度：</span>"
-                       f"<span style='color:{qc}'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp · {qtag}</span></span>"
-                       f"<span class='chip'><span style='color:{L}'>模型10日：</span>"
-                       f"<span style='color:{oc}'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp（{tag}）</span></span>")
+            VCOL = {"有效": HOT_C["冷"], "警告": HOT_C["温"], "失效": HOT_C["热"]}
+            qcol = VCOL.get(on_["vq"], "#a0a4ab")
+            tcol = VCOL.get(on_["v10"], "#a0a4ab")
+            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（OOS {on_['oq']}/{on_['nq']}）：</span>"
+                       f"<span style='color:{qcol}'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp · {on_['vq']}</span></span>"
+                       f"<span class='chip'><span style='color:{L}'>10d（OOS {on_['oos']}/{on_['n']}）：</span>"
+                       f"<span style='color:{tcol}'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp · {on_['v10']}</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -548,7 +572,9 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
                  f"默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
-                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带</div></div>")
+                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带<br>"
+                 f"下栏 紫=模型IC（实线60d/虚线10d，左轴）· 青=模型top3 bp（实线60d/虚线10d，右轴）· "
+                 f"竖虚线=训练截止（左侧样本内虚高，右侧OOS）</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "配色统一：热=红、温=黄、冷=绿（与转债价格红绿一致），标签名蓝色。<br>"
@@ -557,10 +583,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
               "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
               "也是 S3 备份仓位的输入。<br>"
-              "<b>模型季度/模型10日</b> = 当前线上模型（训练截止日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
-              "状态 正常/观察/防御（价差&lt;10bp 防御、top3&lt;15bp 或 IC&lt;0.05 观察）"
-              "季度=最近一个季度（60 个结算日）滚动，混合 OOS/样本内并标注窗口内 OOS 天数（训练期内的样本内会虚高）；"
-              "10日=最近 10 个结算日滚动（OOS 不足用紧邻样本内补足并标注，样本内虚高，OOS≥5 天才变绿）。"
+              "<b>模型60d/10d</b> = 当前线上模型（训练更新日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
+              "窗口为最近 60 / 10 个结算日滚动，混合 OOS/样本内，括号标注窗口内 OOS 天数（训练期内样本内虚高）。"
+              "红黄绿灯：<b style='color:#e53935'>失效</b>（价差&lt;10bp 或 top3&lt;15bp）/<b style='color:#c8a200'>警告</b>"
+              "（60d IC&lt;0.05 或 OOS=0；10d OOS&lt;5 或 IC&lt;0.02）/<b style='color:#1b9e3e'>有效</b>（其余）。"
+              "历史曲线下栏为 IC（紫）与 top3（青）的 60d/10d 滚动线，竖虚线=训练截止（左样本内、右 OOS）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
@@ -646,7 +673,7 @@ setInterval(function(){
     page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="theme-color" content="#1e3c72">
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
-<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
+<div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">训练更新日 {mi.get("train_end", "-")}</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">{gauge}
 <div class="sec">今日入选 <small>训练至 {mi.get("train_end", "-")[5:]}</small></div><div id="picks"></div>
 <div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>

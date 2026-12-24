@@ -1,2 +1,2 @@
-date,train_end,icq,top3_q,spread_q,oos_q,n_q,vq,ic10,top3_10,spread_10,oos_n,n_win
-2026-12-22,2026-12-16,0.298,78.1,130.3,4,60,正常,0.294,45.5,101.8,4,10
+date,train_end,icq,top3_q,spread_q,oos_q,n_q,vq,ic10,top3_10,spread_10,oos_n,n_win,v10
+2026-12-22,2026-12-16,0.298,78.1,130.3,4,60,有效,0.294,45.5,101.8,4,10,警告
