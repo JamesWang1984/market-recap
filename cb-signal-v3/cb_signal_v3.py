@@ -242,7 +242,7 @@ function card(r,qd,inList){
     '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
     '<div class="tags">'+tags+'</div>'+
     '<div class="kv">'+kv+'</div>'+annHtml(r)+
-    '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    '<div class="note">参考：近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
     '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked,'+(inM?(WM[r.code]*POSD2).toFixed(4):'null')+')">'+
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
@@ -549,13 +549,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            VCOL = {"有效": HOT_C["冷"], "警告": HOT_C["温"], "失效": HOT_C["热"]}
-            qcol = VCOL.get(on_["vq"], "#a0a4ab")
-            tcol = VCOL.get(on_["v10"], "#a0a4ab")
-            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（OOS {on_['oq']}/{on_['nq']}）：</span>"
-                       f"<span style='color:{qcol}'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp · {on_['vq']}</span></span>"
-                       f"<span class='chip'><span style='color:{L}'>10d（OOS {on_['oos']}/{on_['n']}）：</span>"
-                       f"<span style='color:{tcol}'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp · {on_['v10']}</span></span>")
+            LIGHT = {"有效": "🟢", "警告": "🟡", "失效": "🔴", "待OOS": "⚪"}
+            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（OOS {on_['oq']}）：</span>"
+                       f"IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp {LIGHT.get(on_['vq'], '⚪')}</span>"
+                       f"<span class='chip'><span style='color:{L}'>10d（OOS {on_['oos']}）：</span>"
+                       f"IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp {LIGHT.get(on_['v10'], '⚪')}</span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -585,8 +583,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "也是 S3 备份仓位的输入。<br>"
               "<b>模型60d/10d</b> = 当前线上模型（训练更新日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
               "窗口为最近 60 / 10 个结算日滚动，混合 OOS/样本内，括号标注窗口内 OOS 天数（训练期内样本内虚高）。"
-              "红黄绿灯：<b style='color:#e53935'>失效</b>（价差&lt;10bp 或 top3&lt;15bp）/<b style='color:#c8a200'>警告</b>"
-              "（60d IC&lt;0.05 或 OOS=0；10d OOS&lt;5 或 IC&lt;0.02）/<b style='color:#1b9e3e'>有效</b>（其余）。"
+              "红黄绿灯（尾部）：🔴 失效（价差&lt;10bp 或 top3&lt;15bp）/ 🟡 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ 🟢 有效（其余）/ ⚪ 待OOS（窗口内无样本外天数，刚重训）。"
+              "括号内 OOS 天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
               "历史曲线下栏为 IC（紫）与 top3（青）的 60d/10d 滚动线，竖虚线=训练截止（左样本内、右 OOS）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
