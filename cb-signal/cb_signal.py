@@ -278,8 +278,48 @@ def _hot(title: str) -> int:
     return int(any(k in title for k in ANN_KEYS))
 
 
-def announcements(scode: str, date: str, days=7) -> list:
-    """东财公告：正股近 days 天的公告（含盘后），标题含转债/转股/下修/赎回/质押/减持/异常波动等关键词的标为重点"""
+CN_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "http://www.cninfo.com.cn/", "X-Requested-With": "XMLHttpRequest"}
+
+
+def _cninfo_org(scode: str) -> "str | None":
+    r = requests.post("http://www.cninfo.com.cn/new/information/topSearch/query",
+                      data={"keyWord": scode, "maxSecNum": 10, "maxListNum": 5}, headers=CN_HEADERS, timeout=15).json()
+    lst = r if isinstance(r, list) else (r.get("keyBoardList") or [])
+    for x in lst:
+        if x.get("code") == scode:
+            return x.get("orgId")
+    return None
+
+
+def _cninfo_announcements(scode: str, date: str, days=7) -> "list | None":
+    """巨潮资讯网（法定披露平台）：近 days 天正股公告，链接为网页详情页；失败返回 None 走东财兜底"""
+    try:
+        org = _cninfo_org(scode)
+        if not org:
+            return None
+        plate = "sse" if scode.startswith(("6", "9")) else "szse"
+        since = (pd.Timestamp(date) - pd.Timedelta(days=days)).strftime("%Y-%m-%d")
+        r = requests.post("http://www.cninfo.com.cn/new/hisAnnouncement/query",
+                          data={"pageNum": 1, "pageSize": 15, "column": plate, "tabName": "fulltext",
+                                "stock": f"{scode},{org}", "seDate": f"{since}~{date}", "isHLtitle": "false"},
+                          headers=CN_HEADERS, timeout=15).json()
+        out = []
+        for a in r.get("announcements") or []:
+            aid, at = a.get("announcementId"), a.get("announcementTime")
+            if not aid or not at:
+                continue
+            title = (a.get("announcementTitle") or "").replace("<em>", "").replace("</em>", "")
+            day = (pd.Timestamp(int(at), unit="ms") + pd.Timedelta(hours=8)).strftime("%m-%d")
+            url = (f"http://www.cninfo.com.cn/new/disclosure/detail?plate={plate}&stockCode={scode}"
+                   f"&orgId={org}&announcementId={aid}&announcementTime={at}")
+            out.append([day, title, _hot(title), url])
+        return out
+    except Exception:
+        return None
+
+
+def _em_announcements(scode: str, date: str, days=7) -> list:
+    """东财公告（兜底）：正股近 days 天公告，标题含转债/转股/下修/赎回/质押/减持/异常波动等关键词的标为重点"""
     try:
         j = get_json("https://np-anotice-stock.eastmoney.com/api/security/ann",
                      {"sr": -1, "page_size": 15, "page_index": 1, "ann_type": "A", "client_source": "web", "stock_list": scode})
@@ -288,13 +328,20 @@ def announcements(scode: str, date: str, days=7) -> list:
     since = pd.Timestamp(date) - pd.Timedelta(days=days)
     out = []
     for x in (j.get("data") or {}).get("list") or []:
+        art = x.get("art_code") or ""
+        if not art:
+            continue
         tm = (x.get("display_time") or x.get("notice_date") or "")[:16]
         if not tm or pd.Timestamp(tm) < since:
             continue
         title = (x.get("title") or "").split(":", 1)[-1].split("：", 1)[-1]
-        url = f"https://data.eastmoney.com/notices/detail/{scode}/{x.get('art_code', '')}.html"
-        out.append([tm[5:], title, _hot(title), url])
+        out.append([tm[5:], title, _hot(title), f"https://data.eastmoney.com/notices/detail/{scode}/{art}.html"])
     return out
+
+
+def announcements(scode: str, date: str, days=7) -> list:
+    out = _cninfo_announcements(scode, date, days)
+    return _em_announcements(scode, date, days) if out is None else out
 
 
 # ---------------------------------------------------------------- 规则
