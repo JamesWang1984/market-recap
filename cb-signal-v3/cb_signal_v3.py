@@ -218,7 +218,8 @@ function chips(r){
    (r.lu?'<span class="chip warn">涨停</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
-var OPEN={},WM={},POSD2=0;
+var OPEN={},WM={},POSD2=0,SORTK='amt';
+function sortBy(k){SORTK=k;document.querySelectorAll('.sorts a').forEach(function(a){a.className=a.getAttribute('data-k')===k?'on':'';});drawAgain();}
 function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
 function annHtml(r){
   var a=r.ann||[];if(!a.length)return '';
@@ -296,11 +297,16 @@ function draw(qdate,label){
   if(ds)ds.textContent=mp.length?('D2 总仓 ×'+POSD2.toFixed(2)+'（最高分 '+(mx*100).toFixed(1)+'bp）'):'D2 总仓 ×0（无入选）';
   document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
-  document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
+  var ds=rs.slice();
+  if(SORTK!='amt')ds.sort(function(a,b){var k=SORTK=='win'?'win':'b_raw',av=(a.stat||{})[k],bv=(b.stat||{})[k];return (bv==null?-1e9:bv)-(av==null?-1e9:av);});
+  document.getElementById('list').innerHTML=ds.slice(0,TOP).map(function(r){
     return '<div class="row'+(WM[r.code]?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
       '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
       '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
-      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
+      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div>'+
+      (SORTK=='win'?'<div class="a">胜 '+((r.stat||{}).win==null?'-':Math.round(r.stat.win*100)+'%')+'</div>':'')+
+      (SORTK=='b'?'<div class="a">盈亏 '+((r.stat||{}).b_raw==null?'-':r.stat.b_raw.toFixed(2))+'</div>':'')+
+      '</div><div class="arr">›</div></div>'+
       (OPEN[r.code]?card(r,qdate,true):'');
   }).join('');
   document.getElementById('st').innerHTML=label;
@@ -599,7 +605,7 @@ setInterval(function(){
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">{gauge}
 <div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · <span id="d2sum">D2 总仓 ×-</span></small></div><div id="picks"></div>
-<div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>

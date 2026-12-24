@@ -599,6 +599,7 @@ APP_CSS = """
 .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#5f6670;border-top:1px dashed #eee;padding-top:8px}.ck input{width:18px;height:18px;accent-color:#e53935}
 .del{color:#c0c4cc;cursor:pointer;font-size:16px}
 .chips{display:flex;gap:5px;flex-wrap:wrap}.chip{font-size:11px;border-radius:6px;padding:2px 6px;background:#f1f2f4;color:#a0a4ab}
+.sorts a{cursor:pointer;margin-left:7px;color:#2a5298}.sorts a.on{color:#e53935;font-weight:600}
 .chip.ok{background:#e8f0fe;color:#1a56c4}.chip.warn{background:#fff4e5;color:#c25e00}.chip.bad{background:#fde8e8;color:#c62828;font-weight:600}.row.ex{cursor:default;opacity:.85}.up{color:#e53935}.dn{color:#1b9e3e}
 .ann{margin:0 0 8px;font-size:12px;line-height:1.6}.ann a{display:block;color:#5f6670;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ann a.hot{color:#c62828;font-weight:600}
 .pk .t .chip{margin-left:4px}.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.tags .chip{font-size:11px}.tags .chip b{font-weight:600}
@@ -647,7 +648,8 @@ function chips(r){
    (r.lu?'<span class="chip warn">涨停</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
-var OPEN={},WS={},WC={},WM={};
+var OPEN={},WS={},WC={},WM={},SORTK='amt';
+function sortBy(k){SORTK=k;document.querySelectorAll('.sorts a').forEach(function(a){a.className=a.getAttribute('data-k')===k?'on':'';});drawAgain();}
 function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
 function setW(map,list,w){list.forEach(function(r,i){map[r.code]=w[i];});}
 function annHtml(r){
@@ -690,11 +692,16 @@ function draw(qdate,label){
   var all=picks.concat(mp.filter(function(r){return !r.pick;}));
   document.getElementById('picks').innerHTML=all.length?all.map(function(r){return card(r,qd,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
-  document.getElementById('list').innerHTML=rs.slice(0,TOP).map(function(r){
+  var ds=rs.slice();
+  if(SORTK!='amt')ds.sort(function(a,b){var k=SORTK=='win'?'win':'b_raw',av=(a.stat||{})[k],bv=(b.stat||{})[k];return (bv==null?-1e9:bv)-(av==null?-1e9:av);});
+  document.getElementById('list').innerHTML=ds.slice(0,TOP).map(function(r){
     return '<div class="row'+(r.pick?' sel':'')+(OPEN[r.code]?' open':'')+'" onclick="toggle(\''+r.code+'\')"><div class="rk">'+r.rank+'</div>'+
       '<div class="mid"><div class="nm">'+r.name+' <span class="cd">'+r.code+'</span></div>'+chips(r)+'</div>'+
       '<div class="rt"><div class="px '+cl(r.r_cb)+'">'+r.price.toFixed(2)+'</div><div class="s '+cl(r.r_cb)+'">'+pc(r.r_cb)+'</div>'+
-      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div></div><div class="arr">›</div></div>'+
+      '<div class="a">'+(r.amount/1e8).toFixed(1)+'亿</div>'+
+      (SORTK=='win'?'<div class="a">胜 '+((r.stat||{}).win==null?'-':Math.round(r.stat.win*100)+'%')+'</div>':'')+
+      (SORTK=='b'?'<div class="a">盈亏 '+((r.stat||{}).b_raw==null?'-':r.stat.b_raw.toFixed(2))+'</div>':'')+
+      '</div><div class="arr">›</div></div>'+
       (OPEN[r.code]?card(r,qd,true):'');
   }).join('');
   document.getElementById('st').innerHTML=label;
@@ -846,7 +853,7 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <div class="hd"><h1>转债隔夜信号</h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">
 <div class="sec">今日入选 <small>标签=规则/模型选中 · 模型训练至 {mi.get("train_end", "-")[5:]}</small></div><div id="picks"></div>
-<div class="sec">成交额前 10 <small>已剔除强赎风险 · 点击展开详情</small></div><div class="box" id="list"></div>
+<div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>规则版全部入选的自动记录</summary><div class="in" style="padding:0">{stat}</div></details>
