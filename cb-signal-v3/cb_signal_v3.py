@@ -481,28 +481,18 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
     data["bhot"] = hot.get("bhist") or []
-    # ---- 模型体检（decay_monitor --daily 同步的逐日衰减读数）
-    data["mh"] = {}
-    dy_csv = os.path.join(STATE3, "decay_daily.csv")
-    if os.path.exists(dy_csv):
-        try:
-            dy = pd.read_csv(dy_csv).dropna(subset=["ic60"])
-            if len(dy):
-                r_ = dy.iloc[-1]
-                data["mh"] = dict(d=str(r_["date"]), ic=float(r_["ic60"]), t3=float(r_["top360"]),
-                                  sp=float(r_["spread60"]), v=str(r_["verdict"]) if pd.notna(r_["verdict"]) else "正常")
-        except Exception:
-            pass
-    # ---- 线上模型文件读数（滚动 10 日；OOS 不足用样本内补足）
+    # ---- 线上模型体检（同一模型双窗：季度=自 train_end 的 OOS 累积；10 日=最近滚动）
     data["on"] = {}
     on_csv = os.path.join(STATE3, "online_10d.csv")
     if os.path.exists(on_csv):
         try:
             on = pd.read_csv(on_csv).iloc[-1]
             data["on"] = dict(d=str(on["date"]), te=str(on["train_end"]),
-                              ic=float(on["ic10"]), t3=float(on["top3_10"]),
-                              oos=int(on["oos_n"]), n=int(on["n_win"]),
-                              ico=None if pd.isna(on["ic_oos"]) else float(on["ic_oos"]))
+                              icq=None if pd.isna(on["icq"]) else float(on["icq"]),
+                              t3q=None if pd.isna(on["top3_q"]) else float(on["top3_q"]),
+                              oq=int(on["oos_q"]), nq=int(on["n_q"]), vq=str(on["vq"]),
+                              ic10=float(on["ic10"]), t310=float(on["top3_10"]),
+                              oos=int(on["oos_n"]), n=int(on["n_win"]))
         except Exception:
             pass
     data["hotth"] = list(HOT_TH)
@@ -529,19 +519,19 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         prob_html = "·".join(f"<span style='color:{HOT_C['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
                              f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         L = HOT_LAB
-        mh_ = data["mh"]
-        mh_html = ""
-        if mh_:
-            mc_ = {"正常": HOT_C["冷"], "观察": HOT_C["温"], "防御": HOT_C["热"]}.get(mh_["v"], HOT_C["温"])
-            mh_html = (f"<span class='chip'><span style='color:{L}'>季度：</span><span style='color:{mc_}'>"
-                       f"IC60 {mh_['ic']:.2f} · top3 {mh_['t3']:.0f}bp · {mh_['v']}</span></span>")
         on_ = data["on"]
         on_html = ""
         if on_:
-            oc = HOT_C["冷"] if on_["oos"] >= 5 else "#a0a4ab"
+            q_ok = on_["oq"] > 0
+            q10_ok = on_["oos"] >= 5
+            qc = (HOT_C["冷"] if on_["vq"] == "正常" else HOT_C["温"] if on_["vq"] == "观察" else HOT_C["热"]) if q_ok else "#a0a4ab"
+            qtag = f"OOS {on_['oq']} 天" if q_ok else "样本内·待OOS"
+            oc = HOT_C["冷"] if q10_ok else "#a0a4ab"
             tag = f"OOS {on_['oos']}/{on_['n']}" if on_["oos"] else "样本内·待OOS"
-            on_html = (f"<span class='chip'><span style='color:{L}'>线上：</span><span style='color:{oc}'>"
-                       f"IC {on_['ic']:.2f} · top3 {on_['t3']:.0f}bp（{tag}）</span></span>")
+            on_html = (f"<span class='chip' title='训练至 {on_['te']}'><span style='color:{L}'>模型季度：</span>"
+                       f"<span style='color:{qc}'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp · {qtag}</span></span>"
+                       f"<span class='chip'><span style='color:{L}'>模型10日：</span>"
+                       f"<span style='color:{oc}'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp（{tag}）</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -550,7 +540,6 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='brk'></span>"
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
                  f"{hot['n_hot']}/{hot['n_total']}（≥5亿）{HOT_ICO[bs]}{bs}</span></span>"
-                 f"{mh_html}"
                  f"{on_html}"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
@@ -568,9 +557,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
               "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
               "也是 S3 备份仓位的输入。<br>"
-              "<b>季度</b> = 按线上每季重训节奏重建的纯样本外读数（60 日滚动）：IC60 全池排序力、top3 头部日均净收益；"
-              "状态 正常/观察/防御（价差60&lt;10bp 防御、top3&lt;15bp 或 IC60&lt;0.05 观察）。由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
-              "<b>线上</b> = 线上模型文件本体的滚动 10 日读数；OOS 不足 10 天用紧邻训练期末尾样本内补足并标注（样本内虚高）：OOS≥5 天绿色，不足灰色，季度重训后归零显示“样本内·待OOS”。<br>"
+              "<b>模型季度/模型10日</b> = 当前线上模型（训练截止日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
+              "状态 正常/观察/防御（价差&lt;10bp 防御、top3&lt;15bp 或 IC&lt;0.05 观察）"
+              "季度=该模型自训练截止起的 OOS 累积（稳态下即最近一个季度），OOS=0（刚重训）灰显“样本内·待OOS”；"
+              "10日=最近 10 个结算日滚动（OOS 不足用紧邻样本内补足并标注，样本内虚高，OOS≥5 天才变绿）。"
+              "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
     posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"
