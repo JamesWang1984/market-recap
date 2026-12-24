@@ -258,7 +258,9 @@ function toggleHot(){
     var el=document.getElementById('hotchart');
     if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
     if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
-    var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];}))*1.06);
+    var BB=(D.bhot||[]).length?Math.max.apply(null,D.bhot.map(function(x){return x[1];})):0;
+    var BM={};(D.bhot||[]).forEach(function(x){BM[x[0]]=x[1];});
+    var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];}))*1.06,BB*1.12);
     var HN=D.hot.length;
     var cut=new Date(D.hot[HN-1][0]);cut.setMonth(cut.getMonth()-3);
     var H0=0;for(var hi=0;hi<HN;hi++){if(new Date(D.hot[hi][0])>=cut){H0=hi;break;}}
@@ -274,7 +276,12 @@ function toggleHot(){
           {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
         markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
           data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
-                {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}}]});
+                {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}},
+       {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
+        connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
+        markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
+          data:[{yAxis:0.9,label:{formatter:'广冷 0.9',fontSize:10,color:'#b07414'}},
+                {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}]});
     HOTCH.resize();
   };
   if(window.echarts)return draw();
@@ -294,8 +301,6 @@ function draw(qdate,label){
   mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
   var mx=mp.length?Math.max.apply(null,mp.map(function(r){return r.ms||0;})):0;
   POSD2=mp.length?Math.min(1.5,Math.max(0.3,mx/0.003)):0;
-  var ds=document.getElementById('d2sum');
-  if(ds)ds.textContent=mp.length?('D2 总仓 ×'+POSD2.toFixed(2)+'（最高分 '+(mx*100).toFixed(1)+'bp）'):'D2 总仓 ×0（无入选）';
   document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
   var ds=rs.slice();
@@ -439,11 +444,13 @@ def update_hotness(today: pd.DataFrame, date: str) -> dict:
         med = float(hist["n_hot"].median())
         out["nhot_med"] = round(med, 1)
         out["s3"] = round(min(1.3, max(0.6, row["n_hot"] / med)) if med > 0 else 1.0, 2)
-    # 历史强度曲线（近 400 日，前10额/20日均）
+    # 历史强度曲线（近 400 日，前10额/20日均）+ 广度曲线（≥5亿只数/250日中位）
     h = df.copy()
     h["hx"] = h["top10_amt"] / h["top10_amt"].rolling(20, min_periods=10).mean().shift(1)
+    h["bd"] = h["n_hot"] / h["n_hot"].rolling(250, min_periods=60).median().shift(1)
     h = h.tail(400)
     out["hist"] = [[str(d), round(float(v), 2)] for d, v in zip(h["date"], h["hx"]) if pd.notna(v)]
+    out["bhist"] = [[str(d), round(float(v), 2)] for d, v in zip(h["date"], h["bd"]) if pd.notna(v)]
     return out
 
 
@@ -473,6 +480,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     # ---- 热度仪表（数值入标签、颜色表状态、三态概率、可展开历史曲线）
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
+    data["bhot"] = hot.get("bhist") or []
     data["hotth"] = list(HOT_TH)
     gauge = ""
     if hot.get("hot10_x") is not None:
@@ -511,7 +519,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"默认近3个月 · 按住拖拽/滚轮缩放可看更早 · 强度=前10成交额/20日均线 · 背景绿=冷 → 黄=温 → 红=热</div></div>")
+                 f"默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
+                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "配色统一：热=红、温=黄、冷=绿（与转债价格红绿一致），标签名蓝色。<br>"
@@ -606,7 +615,7 @@ setInterval(function(){
 <title>转债隔夜信号 V3</title><style>{S.APP_CSS}{flip_css}</style></head><body>
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">新模型</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">{gauge}
-<div class="sec">今日入选（V3 模型） <small>训练至 {mi.get("train_end", "-")[5:]} · <span id="d2sum">D2 总仓 ×-</span></small></div><div id="picks"></div>
+<div class="sec">今日入选 <small>训练至 {mi.get("train_end", "-")[5:]}</small></div><div id="picks"></div>
 <div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
