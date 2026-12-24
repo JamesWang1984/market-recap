@@ -248,65 +248,92 @@ function card(r,qd,inList){
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
 }
 function toggle(code){OPEN[code]=!OPEN[code];drawAgain();}
-var HOTCH=null;
+var HOTCH=null,MCH=null,CURTAB='hot';
+function _X(){return D.hot.map(function(x){return x[0].slice(2);});}
+function _cut(){
+  var cut=new Date(D.hot[D.hot.length-1][0]);cut.setMonth(cut.getMonth()-3);
+  var H0=0;for(var i=0;i<D.hot.length;i++){if(new Date(D.hot[i][0])>=cut){H0=i;break;}}
+  return H0;
+}
 function toggleHot(){
   var w=document.getElementById('hotwrap');if(!w)return;
   var open=w.style.display==='none';
   w.style.display=open?'block':'none';
   if(!open)return;
-  var draw=function(){
-    var el=document.getElementById('hotchart');
-    if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
-    if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
-    var BB=(D.bhot||[]).length?Math.max.apply(null,D.bhot.map(function(x){return x[1];})):0;
-    var BM={};(D.bhot||[]).forEach(function(x){BM[x[0]]=x[1];});
-    var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];}))*1.06,BB*1.12);
-    var HN=D.hot.length;
-    var cut=new Date(D.hot[HN-1][0]);cut.setMonth(cut.getMonth()-3);
-    var H0=0;for(var hi=0;hi<HN;hi++){if(new Date(D.hot[hi][0])>=cut){H0=hi;break;}}
-    var MHM={};(D.mhist||[]).forEach(function(x){MHM[x[0]]=x;});
-    var hasMH=(D.mhist||[]).length>0;
-    var mh=function(k){return D.hot.map(function(x){var v=(MHM[x[0]]||[])[k];return v==null?null:v;});};
-    var g1=hasMH?{left:44,right:52,top:14,height:'38%'}:{left:44,right:16,top:16,bottom:28};
-    var mser=hasMH?[0,1,2,3].map(function(k){
-      var c=k<2?'#7b1fa2':'#00897b',gi=k<2?1:2;
-      return {type:'line',xAxisIndex:gi,yAxisIndex:gi,showSymbol:false,connectNulls:true,
-        lineStyle:{width:k%2?1:1.3,color:c,type:k%2?'dashed':'solid'},itemStyle:{color:c},data:mh(k+1)};}) : [];
-    if(hasMH&&D.on&&D.on.te){mser[3].markLine={symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
-      data:[{xAxis:D.on.te.slice(2),label:{formatter:'训练截止',fontSize:10,color:'#8a8f99'}}]};}
-    var XA=D.hot.map(function(x){return x[0].slice(2);});
-    HOTCH.setOption({grid:hasMH?[g1,{left:44,right:52,top:'56%',height:'17%'},{left:44,right:52,top:'77%',height:'16%'}]:g1,
-      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:hasMH?[0,1,2]:0}],
-      xAxis:hasMH?[{type:'category',data:XA,axisLabel:{show:false}},
-                   {type:'category',gridIndex:1,data:XA,axisLabel:{show:false}},
-                   {type:'category',gridIndex:2,data:XA,axisLabel:{fontSize:10}}]
-                 :{type:'category',data:XA,axisLabel:{fontSize:10}},
-      yAxis:hasMH?[{type:'value',scale:true,axisLabel:{fontSize:10}},
-                   {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(2);}}},
-                   {type:'value',gridIndex:2,scale:true,axisLabel:{fontSize:10}}]
-                 :{type:'value',scale:true,axisLabel:{fontSize:10}},
-      series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
-        areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
-        markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
-          {offset:0,color:'rgba(27,158,62,0.16)'},
-          {offset:0.7/(HB-0.3),color:'rgba(200,162,0,0.16)'},
-          {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
-        markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
-          data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
-                {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}},
-       {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
-        connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
-        markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
-          data:[{yAxis:0.9,label:{formatter:'广冷 0.9',fontSize:10,color:'#b07414'}},
-                {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}].concat(mser)});
-    HOTCH.resize();
-  };
-  if(window.echarts)return draw();
-  var el=document.getElementById('hotchart');
+  var go=function(){if(CURTAB==='hot')drawHot();else drawModel();};
+  if(window.echarts)return go();
   var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';
-  s.onload=draw;
-  s.onerror=function(){el.innerHTML='<div style="color:#c62828;text-align:center;padding:108px 0;font-size:12px">图表库加载失败，请刷新重试</div>';};
+  s.onload=go;
+  s.onerror=function(){document.getElementById('hotchart').innerHTML='<div style="color:#c62828;text-align:center;padding:108px 0;font-size:12px">图表库加载失败，请刷新重试</div>';};
   document.head.appendChild(s);
+}
+function switchChart(n){
+  CURTAB=n;
+  var hb=document.getElementById('ctab_hot'),mb=document.getElementById('ctab_model');
+  if(hb)hb.className='ctab'+(n==='hot'?' on':'');
+  if(mb)mb.className='ctab'+(n==='model'?' on':'');
+  document.getElementById('hotchart').style.display=n==='hot'?'block':'none';
+  document.getElementById('mchart').style.display=n==='model'?'block':'none';
+  var hn=document.getElementById('hotnote'),mn=document.getElementById('mnote');
+  if(hn)hn.style.display=n==='hot'?'block':'none';
+  if(mn)mn.style.display=n==='model'?'block':'none';
+  if(!window.echarts)return;
+  if(n==='hot')drawHot();else drawModel();
+}
+function drawHot(){
+  var el=document.getElementById('hotchart');
+  if(!D.hot||!D.hot.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无历史数据</div>';return;}
+  if(!HOTCH){el.innerHTML='';HOTCH=echarts.init(el);}
+  var BB=(D.bhot||[]).length?Math.max.apply(null,D.bhot.map(function(x){return x[1];})):0;
+  var BM={};(D.bhot||[]).forEach(function(x){BM[x[0]]=x[1];});
+  var HB=Math.max(1.8,Math.max.apply(null,D.hot.map(function(x){return x[1];}))*1.06,BB*1.12);
+  var HN=D.hot.length,H0=_cut();
+  HOTCH.setOption({grid:{left:44,right:16,top:16,bottom:28},
+    dataZoom:[{type:'inside',startValue:H0,endValue:HN-1}],
+    xAxis:{type:'category',data:_X(),axisLabel:{fontSize:10}},
+    yAxis:{type:'value',scale:true,axisLabel:{fontSize:10}},
+    series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
+      areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
+      markArea:{silent:true,data:[[{xAxis:'min',yAxis:0.30,itemStyle:{color:new echarts.graphic.LinearGradient(0,1,0,0,[
+        {offset:0,color:'rgba(27,158,62,0.16)'},
+        {offset:0.7/(HB-0.3),color:'rgba(200,162,0,0.16)'},
+        {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
+        data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
+              {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}},
+     {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
+      connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
+        data:[{yAxis:0.9,label:{formatter:'广冷 0.9',fontSize:10,color:'#b07414'}},
+              {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}]});
+  HOTCH.resize();
+}
+function drawModel(){
+  var el=document.getElementById('mchart');
+  if(!D.mhist||!D.mhist.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0">无模型历史数据</div>';return;}
+  if(!MCH){el.innerHTML='';MCH=echarts.init(el);}
+  var MHM={};(D.mhist||[]).forEach(function(x){MHM[x[0]]=x;});
+  var mh=function(k){return D.hot.map(function(x){var v=(MHM[x[0]]||[])[k];return v==null?null:v;});};
+  var HN=D.hot.length,H0=_cut();
+  var te=D.on&&D.on.te?D.on.te.slice(2):null;
+  var ml=te?{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
+    data:[{xAxis:te,label:{formatter:'训练截止',fontSize:10,color:'#8a8f99'}}]}:undefined;
+  MCH.setOption({grid:[{left:44,right:16,top:18,height:'36%'},{left:44,right:16,top:'62%',height:'28%'}],
+    dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:[0,1]}],
+    xAxis:[{type:'category',data:_X(),gridIndex:0,axisLabel:{show:false}},
+           {type:'category',data:_X(),gridIndex:1,axisLabel:{fontSize:10}}],
+    yAxis:[{type:'value',gridIndex:0,scale:true,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(2);}}},
+           {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10}}],
+    series:[
+      {name:'IC 60d',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:false,connectNulls:true,
+       lineStyle:{width:1.3,color:'#7b1fa2'},itemStyle:{color:'#7b1fa2'},data:mh(1),markLine:ml},
+      {name:'IC 10d',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:false,connectNulls:true,
+       lineStyle:{width:1,color:'#b07cd0',type:'dashed'},itemStyle:{color:'#b07cd0'},data:mh(3)},
+      {name:'top3 60d',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:false,connectNulls:true,
+       lineStyle:{width:1.3,color:'#00897b'},itemStyle:{color:'#00897b'},data:mh(2),markLine:ml},
+      {name:'top3 10d',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:false,connectNulls:true,
+       lineStyle:{width:1,color:'#5bb8ab',type:'dashed'},itemStyle:{color:'#5bb8ab'},data:mh(4)}]});
+  MCH.resize();
 }
 function draw(qdate,label){
   LASTQ=[qdate,label];
@@ -566,15 +593,22 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"{hot['n_hot']}/{hot['n_total']}（≥5亿）{HOT_ICO[bs]}{bs}</span></span>"
                  f"{on_html}"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
+                 f"<style>.ctab{{display:inline-block;padding:3px 14px;border-radius:14px;font-size:12px;"
+                 f"color:#6b7280;background:#f0f2f5;cursor:pointer;margin-right:6px;user-select:none}}"
+                 f".ctab.on{{color:#fff;background:#2a5298}}</style>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
-                 f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
+                 f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:8px 4px 0'>"
+                 f"<div style='padding:0 4px 8px'>"
+                 f"<span id='ctab_hot' class='ctab on' onclick='switchChart(&quot;hot&quot;)'>市场热度</span>"
+                 f"<span id='ctab_model' class='ctab' onclick='switchChart(&quot;model&quot;)'>模型体检</span></div>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
+                 f"<div id='mchart' style='width:100%;height:260px;display:none'></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
-                 f"默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
-                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带<br>"
-                 f"中栏 紫=模型IC（实线60d/虚线10d）· 下栏 青=模型top3 bp（实线60d/虚线10d）· "
-                 f"竖虚线=训练截止（左侧样本内虚高，右侧样本外）</div></div>")
+                 f"<span id='hotnote'>默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
+                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带</span>"
+                 f"<span id='mnote' style='display:none'>紫=IC（实线60d/虚线10d，上栏）· 青=top3 bp（实线60d/虚线10d，下栏）· "
+                 f"竖虚线=训练截止（左样本内虚高，右样本外）</span></div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "配色统一：热=红、温=黄、冷=绿（与转债价格红绿一致），标签名蓝色。<br>"
@@ -587,7 +621,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "窗口为最近 60 / 10 个结算日滚动，混合样本外/样本内，括号标注窗口内样本外天数（训练期内样本内虚高）。"
               "红黄绿灯（尾部）：🔴 失效（价差&lt;10bp 或 top3&lt;15bp）/ 🟡 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ 🟢 有效（其余）/ ⚪ 样本内（窗口内无样本外天数，刚重训）。"
               "括号内天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
-              "历史曲线中栏=IC（紫）、下栏=top3（青）的 60d/10d 滚动线，竖虚线=训练截止（左样本内、右样本外）。"
+              "历史曲线分两页：市场热度（热度+广度）、模型体检（IC/top3），按钮切换。模型页上栏=IC（紫，60d实线/10d虚线）、下栏=top3（青，同款），"
+              "竖虚线=训练截止（左样本内、右样本外）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
