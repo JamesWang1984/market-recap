@@ -525,7 +525,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
             q_ok = on_["oq"] > 0
             q10_ok = on_["oos"] >= 5
             qc = (HOT_C["冷"] if on_["vq"] == "正常" else HOT_C["温"] if on_["vq"] == "观察" else HOT_C["热"]) if q_ok else "#a0a4ab"
-            qtag = f"OOS {on_['oq']} 天" if q_ok else "样本内·待OOS"
+            qtag = f"OOS {on_['oq']}/{on_['nq']}" if q_ok else "样本内·待OOS"
             oc = HOT_C["冷"] if q10_ok else "#a0a4ab"
             tag = f"OOS {on_['oos']}/{on_['n']}" if on_["oos"] else "样本内·待OOS"
             on_html = (f"<span class='chip' title='训练至 {on_['te']}'><span style='color:{L}'>模型季度：</span>"
@@ -559,7 +559,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "也是 S3 备份仓位的输入。<br>"
               "<b>模型季度/模型10日</b> = 当前线上模型（训练截止日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
               "状态 正常/观察/防御（价差&lt;10bp 防御、top3&lt;15bp 或 IC&lt;0.05 观察）"
-              "季度=该模型自训练截止起的 OOS 累积（稳态下即最近一个季度），OOS=0（刚重训）灰显“样本内·待OOS”；"
+              "季度=最近一个季度（60 个结算日）滚动，混合 OOS/样本内并标注窗口内 OOS 天数（训练期内的样本内会虚高）；"
               "10日=最近 10 个结算日滚动（OOS 不足用紧邻样本内补足并标注，样本内虚高，OOS≥5 天才变绿）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
