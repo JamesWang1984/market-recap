@@ -37,6 +37,7 @@ HOT_TH = (0.88, 1.12)                                    # 冷/热阈值（2022-
 HOT_STAY = {"冷": 0.65, "温": 0.43, "热": 0.70}          # 马尔可夫 P(明日维持)
 HOT_TRANS = {"冷": (0.645, 0.308, 0.047), "温": (0.317, 0.431, 0.252), "热": (0.038, 0.261, 0.701)}  # 明日三态概率
 HOT_C = {"冷": "#1b9e3e", "温": "#c8a200", "热": "#e53935"}  # 统一热温冷：绿(转债绿)/黄/红(转债红)
+HOT_ICO = {"冷": "❄️", "温": "☀️", "热": "🔥"}              # 状态图标
 HOT_LAB = "#2a5298"  # 仪表标签名蓝
 MON_HOT = {1: 0.85, 2: 1.22, 3: 0.97, 4: 1.08, 5: 1.07, 6: 1.05, 7: 1.02,
            8: 0.91, 9: 0.91, 10: 1.11, 11: 1.16, 12: 0.96}  # 月份热度均值（4年证据）
@@ -481,28 +482,29 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         season = "偏热" if mh >= 1.05 else ("偏冷" if mh <= 0.95 else "中性")
         s3v_ = hot.get("s3")
         # 统一热温冷配色：热=红(转债红) 温=黄 冷=绿(转债绿)；标签名蓝
+        if s3v_ is None:
+            bs = "温"
+        elif s3v_ >= 1.1:
+            bs = "热"
+        elif s3v_ <= 0.9:
+            bs = "冷"
+        else:
+            bs = "温"
         vc = HOT_C[st_]
         sc_ = {"偏热": HOT_C["热"], "偏冷": HOT_C["冷"], "中性": HOT_C["温"]}[season]
-        if s3v_ is None:
-            bc = HOT_C["温"]
-        elif s3v_ >= 1.1:
-            bc = HOT_C["热"]
-        elif s3v_ <= 0.9:
-            bc = HOT_C["冷"]
-        else:
-            bc = HOT_C["温"]
+        bc = HOT_C[bs]
         _mx = max(range(3), key=lambda k: tr_[k])
         prob_html = "·".join(f"<span style='color:{HOT_C['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
                              f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         L = HOT_LAB
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
-                 f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f}</span></span>"
+                 f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
                  f"<span class='chip'><span style='color:{L}'>明日：</span>{prob_html}</span>"
                  f"<span class='chip'><span style='color:{L}'>季节：</span><span style='color:{sc_}'>{season}</span></span>"
                  f"<span class='brk'></span>"
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
-                 f"{hot['n_hot']}/{hot['n_total']}（≥5亿）</span></span>"
+                 f"{hot['n_hot']}/{hot['n_total']}（≥5亿）{HOT_ICO[bs]}{bs}</span></span>"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
@@ -516,8 +518,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>热度</b> = 前10成交额合计 / 其20日均值，&gt;1.12 热、0.88~1.12 温、≤0.88 冷；"
               "快变量，半衰期约 2.4 天。<br>"
               "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
-              "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
-              "也是 S3 备份仓位的输入（对比 250 日中位）。<br>"
+              "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
+              "也是 S3 备份仓位的输入。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
     posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"
