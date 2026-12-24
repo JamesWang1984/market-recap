@@ -242,7 +242,7 @@ function card(r,qd,inList){
     '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
     '<div class="tags">'+tags+'</div>'+
     '<div class="kv">'+kv+'</div>'+annHtml(r)+
-    '<div class="note">参考：近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    '<div class="note">参考：近60日信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
     '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked,'+(inM?(WM[r.code]*POSD2).toFixed(4):'null')+')">'+
     (inM?'已按V3策略收盘买入，记入我的结算':'已收盘买入（非V3入选），记入我的结算')+'</label></div>';
@@ -267,21 +267,23 @@ function toggleHot(){
     var MHM={};(D.mhist||[]).forEach(function(x){MHM[x[0]]=x;});
     var hasMH=(D.mhist||[]).length>0;
     var mh=function(k){return D.hot.map(function(x){var v=(MHM[x[0]]||[])[k];return v==null?null:v;});};
-    var g1=hasMH?{left:44,right:52,top:14,height:'42%'}:{left:44,right:16,top:16,bottom:28};
+    var g1=hasMH?{left:44,right:52,top:14,height:'38%'}:{left:44,right:16,top:16,bottom:28};
     var mser=hasMH?[0,1,2,3].map(function(k){
-      var c=k<2?'#7b1fa2':'#00897b',ax=k<2?1:2;
-      return {type:'line',xAxisIndex:1,yAxisIndex:ax,showSymbol:false,connectNulls:true,
+      var c=k<2?'#7b1fa2':'#00897b',gi=k<2?1:2;
+      return {type:'line',xAxisIndex:gi,yAxisIndex:gi,showSymbol:false,connectNulls:true,
         lineStyle:{width:k%2?1:1.3,color:c,type:k%2?'dashed':'solid'},itemStyle:{color:c},data:mh(k+1)};}) : [];
     if(hasMH&&D.on&&D.on.te){mser[3].markLine={symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
       data:[{xAxis:D.on.te.slice(2),label:{formatter:'训练截止',fontSize:10,color:'#8a8f99'}}]};}
-    HOTCH.setOption({grid:hasMH?[g1,{left:44,right:52,top:'62%',height:'26%'}]:g1,
-      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:hasMH?[0,1]:0}],
-      xAxis:hasMH?[{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
-                   {type:'category',gridIndex:1,data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{show:false}}]
-                 :{type:'category',data:D.hot.map(function(x){return x[0].slice(2);}),axisLabel:{fontSize:10}},
+    var XA=D.hot.map(function(x){return x[0].slice(2);});
+    HOTCH.setOption({grid:hasMH?[g1,{left:44,right:52,top:'56%',height:'17%'},{left:44,right:52,top:'77%',height:'16%'}]:g1,
+      dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:hasMH?[0,1,2]:0}],
+      xAxis:hasMH?[{type:'category',data:XA,axisLabel:{show:false}},
+                   {type:'category',gridIndex:1,data:XA,axisLabel:{show:false}},
+                   {type:'category',gridIndex:2,data:XA,axisLabel:{fontSize:10}}]
+                 :{type:'category',data:XA,axisLabel:{fontSize:10}},
       yAxis:hasMH?[{type:'value',scale:true,axisLabel:{fontSize:10}},
                    {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(2);}}},
-                   {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10}}]
+                   {type:'value',gridIndex:2,scale:true,axisLabel:{fontSize:10}}]
                  :{type:'value',scale:true,axisLabel:{fontSize:10}},
       series:[{type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#2a5298'},
         areaStyle:{opacity:0.06},data:D.hot.map(function(x){return x[1];}),
@@ -549,10 +551,10 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            LIGHT = {"有效": "🟢", "警告": "🟡", "失效": "🔴", "待OOS": "⚪"}
-            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（OOS {on_['oq']}）：</span>"
+            LIGHT = {"有效": "🟢", "警告": "🟡", "失效": "🔴", "样本内": "⚪"}
+            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（{on_['oq']}）：</span>"
                        f"IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp {LIGHT.get(on_['vq'], '⚪')}</span>"
-                       f"<span class='chip'><span style='color:{L}'>10d（OOS {on_['oos']}）：</span>"
+                       f"<span class='chip'><span style='color:{L}'>10d（{on_['oos']}）：</span>"
                        f"IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp {LIGHT.get(on_['v10'], '⚪')}</span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
@@ -571,8 +573,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
                  f"默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
                  f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带<br>"
-                 f"下栏 紫=模型IC（实线60d/虚线10d，左轴）· 青=模型top3 bp（实线60d/虚线10d，右轴）· "
-                 f"竖虚线=训练截止（左侧样本内虚高，右侧OOS）</div></div>")
+                 f"中栏 紫=模型IC（实线60d/虚线10d）· 下栏 青=模型top3 bp（实线60d/虚线10d）· "
+                 f"竖虚线=训练截止（左侧样本内虚高，右侧样本外）</div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
               "配色统一：热=红、温=黄、冷=绿（与转债价格红绿一致），标签名蓝色。<br>"
@@ -582,10 +584,10 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
               "也是 S3 备份仓位的输入。<br>"
               "<b>模型60d/10d</b> = 当前线上模型（训练更新日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
-              "窗口为最近 60 / 10 个结算日滚动，混合 OOS/样本内，括号标注窗口内 OOS 天数（训练期内样本内虚高）。"
-              "红黄绿灯（尾部）：🔴 失效（价差&lt;10bp 或 top3&lt;15bp）/ 🟡 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ 🟢 有效（其余）/ ⚪ 待OOS（窗口内无样本外天数，刚重训）。"
-              "括号内 OOS 天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
-              "历史曲线下栏为 IC（紫）与 top3（青）的 60d/10d 滚动线，竖虚线=训练截止（左样本内、右 OOS）。"
+              "窗口为最近 60 / 10 个结算日滚动，混合样本外/样本内，括号标注窗口内样本外天数（训练期内样本内虚高）。"
+              "红黄绿灯（尾部）：🔴 失效（价差&lt;10bp 或 top3&lt;15bp）/ 🟡 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ 🟢 有效（其余）/ ⚪ 样本内（窗口内无样本外天数，刚重训）。"
+              "括号内天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
+              "历史曲线中栏=IC（紫）、下栏=top3（青）的 60d/10d 滚动线，竖虚线=训练截止（左样本内、右样本外）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")

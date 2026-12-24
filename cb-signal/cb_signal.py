@@ -673,7 +673,7 @@ function card(r,qd,inList){
     '<span class="go" onclick="show(\''+r.code+'\')">复盘图 ›</span></div>'+
     '<div class="tags">'+tags+'</div>'+
     '<div class="kv">'+kv+'</div>'+annHtml(r)+
-    '<div class="note">参考：本债近60日同类信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
+    '<div class="note">参考：近60日信号 '+(s.n||0)+' 次，胜 '+(s.win==null?'-':Math.round(s.win*100)+'%')+
     ' · 盈亏比 '+f(s.b_raw,2)+' · 均 <span class="'+cl(s.avg)+'">'+(s.avg==null?'-':(s.avg>0?'+':'')+s.avg.toFixed(2)+'%')+'</span></div>'+
     '<label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="tick(\''+r.code+'\',\''+r.name+'\',\''+r.bsym+'\',\''+qd+'\',this.checked)">'+
     (isPick?'已按策略收盘买入，记入我的结算':'已收盘买入（非策略入选），记入我的结算')+'</label></div>';
