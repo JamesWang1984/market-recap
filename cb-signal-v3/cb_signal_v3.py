@@ -493,6 +493,18 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                                   sp=float(r_["spread60"]), v=str(r_["verdict"]) if pd.notna(r_["verdict"]) else "正常")
         except Exception:
             pass
+    # ---- 线上模型文件读数（滚动 10 日；OOS 不足用样本内补足）
+    data["on"] = {}
+    on_csv = os.path.join(STATE3, "online_10d.csv")
+    if os.path.exists(on_csv):
+        try:
+            on = pd.read_csv(on_csv).iloc[-1]
+            data["on"] = dict(d=str(on["date"]), te=str(on["train_end"]),
+                              ic=float(on["ic10"]), t3=float(on["top3_10"]),
+                              oos=int(on["oos_n"]), n=int(on["n_win"]),
+                              ico=None if pd.isna(on["ic_oos"]) else float(on["ic_oos"]))
+        except Exception:
+            pass
     data["hotth"] = list(HOT_TH)
     gauge = ""
     if hot.get("hot10_x") is not None:
@@ -523,6 +535,12 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
             mc_ = {"正常": HOT_C["冷"], "观察": HOT_C["温"], "防御": HOT_C["热"]}.get(mh_["v"], HOT_C["温"])
             mh_html = (f"<span class='chip'><span style='color:{L}'>模型：</span><span style='color:{mc_}'>"
                        f"IC60 {mh_['ic']:.2f} · top3 {mh_['t3']:.0f}bp · {mh_['v']}</span></span>")
+        on_ = data["on"]
+        on_html = ""
+        if on_:
+            oc = HOT_C["冷"] if on_["oos"] >= 5 else "#a0a4ab"
+            on_html = (f"<span class='chip'><span style='color:{L}'>线上：</span><span style='color:{oc}'>"
+                       f"IC {on_['ic']:.2f} · top3 {on_['t3']:.0f}bp（OOS {on_['oos']}/{on_['n']}）</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -532,6 +550,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
                  f"{hot['n_hot']}/{hot['n_total']}（≥5亿）{HOT_ICO[bs]}{bs}</span></span>"
                  f"{mh_html}"
+                 f"{on_html}"
                  f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px 2px 0'>"
@@ -550,6 +569,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "也是 S3 备份仓位的输入。<br>"
               "<b>模型体检</b> = 年度滚动重训的纯样本外读数（60 日滚动）：IC60 全池排序力、top3 头部日均净收益；"
               "状态 正常/观察/防御（价差60&lt;10bp 防御、top3&lt;15bp 或 IC60&lt;0.05 观察）。由本地 decay_monitor --daily 每日更新，滞后一个结算日，用于识别模型衰减。<br>"
+              "<b>线上</b> = 线上模型文件本体（train_end 见 tooltip）的滚动 10 日读数；OOS 天数不足 10 天时用紧邻训练期末尾的样本内数据补足并在括号标注（样本内会虚高，OOS≥5 天才变绿）。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
     posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"

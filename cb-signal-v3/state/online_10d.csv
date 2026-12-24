@@ -1,0 +1,2 @@
+date,train_end,n_win,oos_n,is_n,ic10,top3_10,spread_10,ic_oos,top3_oos
+2026-12-22,2026-12-16,10,4,6,0.294,45.5,101.8,0.088,72.6
