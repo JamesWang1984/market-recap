@@ -184,6 +184,21 @@ def kline(sym: str, n: int) -> pd.DataFrame:
     return k
 
 
+def dl_flag(r) -> "str | None":
+    """退市风险提示（页面红标）：正股退市整理期 / 正股ST / 正股价逼近面值退市线（1元，预警区<1.5）"""
+    nm = str(r.get("name") or "")
+    sn = str(r.get("sname") or "")
+    sp = r.get("s_price")
+    if "退" in nm:
+        return "整理期"
+    low = sp is not None and not pd.isna(sp) and float(sp) < 1.5
+    if "ST" in sn:
+        return "正股ST" + (f" ¥{float(sp):.2f}" if low else "")
+    if low:
+        return f"正股¥{float(sp):.2f} 逼近面值"
+    return None
+
+
 def premium_hist(code: str) -> dict:
     p = {"sty": "ALL", "token": "894050c76af8597a853f5b408b759f5d", "st": "date", "sr": "-1", "source": "WEB",
          "type": "RPTA_WEB_KZZ_LS", "filter": f'(zcode="{code}")', "p": "1", "ps": "120"}
@@ -579,6 +594,7 @@ function chips(r){
   return '<div class="chips"><span class="chip'+(r.ok_rank?' ok':'')+'">上榜 '+r.top_days+'/3</span>'+
    '<span class="chip'+(r.ok_gap?' ok':'')+'">gap '+pc(r.gap,1)+'</span>'+
    '<span class="chip'+(r.ok_prem?' ok':'')+'">溢价 '+r.premium.toFixed(1)+(r.ma5==null?'':(r.premium>r.ma5?' > ':' ≤ ')+r.ma5.toFixed(1))+'</span>'+
+   (r.dl?'<span class="chip bad">⚠ 退市·'+r.dl+'</span>':'')+
    (r.lu?'<span class="chip warn">涨停</span>':'')+
    ((r.ann||[]).some(function(x){return x[2];})?'<span class="chip bad">⚠ 公告</span>':'')+'</div>';
 }
@@ -743,7 +759,8 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
                          premium=round(r["premium"], 3), young=bool(r["young"]), lu=bool(r["limit_up"]),
                          ph=ph.get(r["code"], []),
                          stat=charts.get(r["code"], {}).get("stat"),
-                         ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or []))
+                         ms=None if pd.isna(r.get("ms", np.nan)) else round(float(r["ms"]), 5), ann=r.get("ann") or [],
+                         dl=dl_flag(r)))
     mi = cb_model.meta_info()
     data = dict(date=date, qtime=f"{qtime[8:10]}:{qtime[10:12]}", mode=mode, top=TOP, npick=N_PICK,
                 gen=f"{dt.datetime.now(TZ):%Y%m%d%H%M}", cost=COST, gs=GAP_STRONG, gb=GAP_BOOST,
