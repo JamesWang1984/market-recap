@@ -318,13 +318,13 @@ def _cninfo_announcements(scode: str, date: str, days=7) -> "list | None":
         return None
 
 
-def _em_announcements(scode: str, date: str, days=7) -> list:
-    """东财公告（兜底）：正股近 days 天公告，标题含转债/转股/下修/赎回/质押/减持/异常波动等关键词的标为重点"""
+def _em_announcements(scode: str, date: str, days=7) -> "list | None":
+    """东财公告（主源）：链接为 wap 版详情页（np-info.eastmoney.com，移动端实测不跳转）；API 失败返回 None 走巨潮兜底"""
     try:
         j = get_json("https://np-anotice-stock.eastmoney.com/api/security/ann",
                      {"sr": -1, "page_size": 15, "page_index": 1, "ann_type": "A", "client_source": "web", "stock_list": scode})
     except Exception:
-        return []
+        return None
     since = pd.Timestamp(date) - pd.Timedelta(days=days)
     out = []
     for x in (j.get("data") or {}).get("list") or []:
@@ -335,13 +335,15 @@ def _em_announcements(scode: str, date: str, days=7) -> list:
         if not tm or pd.Timestamp(tm) < since:
             continue
         title = (x.get("title") or "").split(":", 1)[-1].split("：", 1)[-1]
-        out.append([tm[5:], title, _hot(title), f"https://data.eastmoney.com/notices/detail/{scode}/{art}.html"])
+        out.append([tm[5:], title, _hot(title), f"https://np-info.eastmoney.com/wap/notice/?infocode={art}"])
     return out
 
 
 def announcements(scode: str, date: str, days=7) -> list:
-    out = _cninfo_announcements(scode, date, days)
-    return _em_announcements(scode, date, days) if out is None else out
+    out = _em_announcements(scode, date, days)
+    if out is None:
+        out = _cninfo_announcements(scode, date, days)
+    return out or []
 
 
 # ---------------------------------------------------------------- 规则
