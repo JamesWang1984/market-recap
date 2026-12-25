@@ -579,10 +579,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_html = ""
         if on_:
             LIGHT = {"有效": "🟢", "警告": "🟡", "失效": "🔴", "样本内": "⚪"}
-            on_html = (f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（{on_['oq']}）：</span>"
+            on_html = ("<span style='display:flex;gap:6px;flex-wrap:wrap;align-items:center'>"
+                       f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（{on_['oq']}）：</span>"
                        f"IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp {LIGHT.get(on_['vq'], '⚪')}</span>"
                        f"<span class='chip'><span style='color:{L}'>10d（{on_['oos']}）：</span>"
-                       f"IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp {LIGHT.get(on_['v10'], '⚪')}</span>")
+                       f"IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp {LIGHT.get(on_['v10'], '⚪')}</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
