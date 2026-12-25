@@ -650,7 +650,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div id='mchart' style='width:100%;height:260px;display:none'></div>"
                  f"<div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'>"
                  f"<span id='hotnote'>默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· "
-                 f"橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带</span>"
+                 f"橙=广度（≥5亿只数/250日中位）· 背景绿→黄→红=热度带</span>"
                  f"<span id='mnote' style='display:none'>紫=IC（实线60d/虚线10d，上栏）· 青=top3 bp（实线60d/虚线10d，下栏）· "
                  f"竖虚线=训练截止（左样本内虚高，右样本外）</span></div></div>")
     s3v = hot.get("s3")
