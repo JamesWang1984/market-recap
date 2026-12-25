@@ -43,7 +43,7 @@ details .in{padding:0 14px 12px;line-height:1.75;color:#444;font-size:13px}detai
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">训练更新日 2026-12-08</small></h1><div class="meta"><span class="pill">2026-12-24</span><span class="pill">盘中预选</span><span id="st"></span></div></div>
 <div class="wrap"><div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'><span class='chip'><span style='color:#2a5298'>热度：</span><span style='color:#c8a200'>0.95 ☀️温</span></span><span class='chip'><span style='color:#2a5298'>明日：</span><span style='color:#a0a4ab'>冷32%</span>·<span style='color:#c8a200'>温43%</span>·<span style='color:#a0a4ab'>热25%</span></span><span class='chip'><span style='color:#2a5298'>季节：</span><span style='color:#c8a200'>中性</span></span><span style='flex-basis:100%;display:flex;justify-content:space-between;align-items:center;gap:6px'><span class='chip'><span style='color:#2a5298'>广度：</span><span style='color:#1b9e3e'>25/302（≥5亿）❄️冷</span></span><span class='chip' style='color:#2a5298'>历史曲线 ▾</span></span><span style='flex-basis:100%;height:0'></span><span style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-variant-numeric:tabular-nums'><span class='chip' title='训练更新日 2026-12-16'><span style='color:#2a5298'>60d（4）：</span>IC 0.30 · top3 78bp 🟢</span><span class='chip'><span style='color:#2a5298'>10d（4）：</span>IC 0.29 · top3 46bp 🟢</span></span></div><style>.ctab{display:inline-block;padding:3px 14px;border-radius:14px;font-size:12px;color:#6b7280;background:#f0f2f5;cursor:pointer;margin-right:6px;user-select:none}.ctab.on{color:#fff;background:#2a5298}</style><div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:8px 4px 0'><div style='padding:0 4px 8px'><span id='ctab_hot' class='ctab on' onclick='switchChart(&quot;hot&quot;)'>市场热度</span><span id='ctab_model' class='ctab' onclick='switchChart(&quot;model&quot;)'>模型效用</span></div><div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div><div id='mchart' style='width:100%;height:260px;display:none'></div><div style='font-size:11px;color:#8a8f99;text-align:center;padding:2px 0 8px'><span id='hotnote'>默认近3个月 · 拖拽/滚轮缩放可看更早 · 蓝=热度（前10成交额/20日均线，冷0.88/热1.12）· 橙=广度（≥5亿只数/250日中位，冷0.9/热1.1）· 背景绿→黄→红=热度带</span><span id='mnote' style='display:none'>紫=IC（实线60d/虚线10d，上栏）· 青=top3 bp（实线60d/虚线10d，下栏）· 竖虚线=训练截止（左样本内虚高，右样本外）</span></div></div>
 <div class="sec">今日入选 <small>训练至 12-08</small></div><div id="picks"></div>
-<div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
+<div class="sec">候选列表 <small><span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div><div class='box'><div class='row ex'><div class='rk'>11</div><div class='mid'><div class='nm'>茂莱转债 <span class='cd'>118061</span></div><div class='chips'><span class='chip warn'>强赎计数 11/15，可能随时公告</span></div></div><div class='rt'><div class='a'>12.7亿</div></div></div></div>
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0"><div class='stat'><div><b>14</b><span>已结算笔数</span></div><div><b>64%</b><span>胜率</span></div><div><b class="up">+0.84%</b><span>单笔均值</span></div><div><b class="up">+4.7%</b><span>等权累计</span></div></div><table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr><tr><td>12-23</td><td>微导转债</td><td>209.79</td><td>213.58</td><td class="up">+1.80%</td></tr><tr><td>12-23</td><td>山石转债</td><td>149.84</td><td>154.00</td><td class="up">+2.77%</td></tr><tr><td>12-23</td><td>福新转债</td><td>775.27</td><td>785.00</td><td class="up">+1.26%</td></tr><tr><td>12-22</td><td>华纬转债</td><td>146.30</td><td>145.86</td><td class="dn">-0.30%</td></tr><tr><td>12-22</td><td>精测转2</td><td>233.61</td><td>235.61</td><td class="up">+0.86%</td></tr><tr><td>12-21</td><td>微导转债</td><td>237.41</td><td>237.00</td><td class="dn">-0.18%</td></tr><tr><td>12-21</td><td>精测转2</td><td>245.60</td><td>245.60</td><td class="dn">+0.00%</td></tr><tr><td>12-21</td><td>福新转债</td><td>808.50</td><td>825.25</td><td class="up">+2.07%</td></tr><tr><td>12-18</td><td>福新转债</td><td>720.79</td><td>725.00</td><td class="up">+0.58%</td></tr><tr><td>12-17</td><td>澳弘转债</td><td>168.37</td><td>172.00</td><td class="up">+2.15%</td></tr><tr><td>12-17</td><td>福新转债</td><td>772.16</td><td>785.00</td><td class="up">+1.66%</td></tr><tr><td>12-16</td><td>丰茂转债</td><td>185.50</td><td>186.00</td><td class="up">+0.27%</td></tr><tr><td>12-15</td><td>三江转债</td><td>341.94</td><td>339.88</td><td class="dn">-0.60%</td></tr><tr><td>12-14</td><td>福新转债</td><td>655.14</td><td>655.00</td><td class="dn">-0.02%</td></tr></table></div></details>
@@ -293,8 +293,9 @@ function mine(){
         g.forEach(function(x){dr+=(x.s/x.b-1-D.cost)*(x.pos!=null?x.pos:(lp?1/lp:0));});
         cum2*=1+dr;});cum2-=1;
       html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
-        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span title="每笔按满仓100%连乘">累计(复利)</span></div>'+
-        '<div><b class="'+cl(cum2)+'">'+pc(cum2,1)+'</b><span title="按勾选时的建议仓位(档位×D2)加权逐日复利；旧记录当日等权">组合复利</span></div></div>';
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div style="cursor:pointer" onclick="showMcurve()" title="点击显示/收起曲线"><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span title="每笔按满仓100%连乘">累计(复利)</span></div>'+
+        '<div style="cursor:pointer" onclick="showMcurve()" title="点击显示/收起曲线"><b class="'+cl(cum2)+'">'+pc(cum2,1)+'</b><span title="按勾选时的建议仓位(档位×D2)加权逐日复利；旧记录当日等权">组合复利</span></div></div>'+
+        '<div id="mcurve" style="display:none;width:100%;height:300px"></div>';
     }
     html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
       TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
@@ -315,6 +316,48 @@ function mine(){
       saveTR();if(--left===0)fin();
     });
   });
+}
+var MCHART=null;
+function showMcurve(){
+  var w=document.getElementById('mcurve');
+  if(!w)return;
+  var open=w.style.display==='none';
+  w.style.display=open?'block':'none';
+  if(!open){if(MCHART){MCHART.dispose();MCHART=null;}return;}
+  var go=function(){drawMcurve();};
+  if(window.echarts)return go();
+  var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';s.onload=go;
+  s.onerror=function(){w.innerHTML='<div style="color:#c62828;text-align:center;padding:128px 0;font-size:12px">图表库加载失败，请刷新重试</div>';};
+  document.head.appendChild(s);
+}
+function drawMcurve(){
+  var el=document.getElementById('mcurve');
+  var done=TR.filter(function(x){return x.s!=null;}).sort(function(a,b){return a.d<b.d?-1:1;});
+  if(!done.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0;font-size:12px">暂无已结算记录</div>';return;}
+  var nt=function(x){return x.s/x.b-1-D.cost;};
+  var l1=[],v1=[],c=1;
+  done.forEach(function(x){c*=1+nt(x);l1.push(x.d.slice(5)+' '+x.name);v1.push(+(c*100-100).toFixed(2));});
+  var byday={};done.forEach(function(x){(byday[x.d]=byday[x.d]||[]).push(x);});
+  var l2=[],v2=[],c2=1;
+  Object.keys(byday).sort().forEach(function(k){
+    var g=byday[k],dr=0,lp=g.filter(function(x){return x.pos==null;}).length;
+    g.forEach(function(x){dr+=nt(x)*(x.pos!=null?x.pos:(lp?1/lp:0));});
+    c2*=1+dr;l2.push(k.slice(5));v2.push(+(c2*100-100).toFixed(2));});
+  if(MCHART){MCHART.dispose();MCHART=null;}
+  el.innerHTML='';MCHART=echarts.init(el);
+  MCHART.setOption({legend:{data:['累计(复利)','组合复利'],textStyle:{fontSize:10},top:2},
+    grid:[{left:48,right:16,top:28,height:'34%'},{left:48,right:16,top:'64%',height:'26%'}],
+    xAxis:[{type:'category',data:l1,gridIndex:0,axisLabel:{show:false}},
+           {type:'category',data:l2,gridIndex:1,axisLabel:{fontSize:10,rotate:30}}],
+    yAxis:[{type:'value',gridIndex:0,axisLabel:{fontSize:10,formatter:'{value}%'}},
+           {type:'value',gridIndex:1,axisLabel:{fontSize:10,formatter:'{value}%'}}],
+    series:[{name:'累计(复利)',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:true,symbolSize:4,
+      lineStyle:{width:1.3,color:'#d9a13b'},itemStyle:{color:'#d9a13b'},data:v1,
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},data:[{yAxis:0}]}},
+     {name:'组合复利',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:true,symbolSize:4,
+      lineStyle:{width:1.3,color:'#00897b'},itemStyle:{color:'#00897b'},data:v2,
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},data:[{yAxis:0}]}}]});
+  MCHART.resize();
 }
 mine();
 var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;

@@ -418,8 +418,9 @@ function mine(){
         g.forEach(function(x){dr+=(x.s/x.b-1-D.cost)*(x.pos!=null?x.pos:(lp?1/lp:0));});
         cum2*=1+dr;});cum2-=1;
       html+='<div class="stat"><div><b>'+done.length+'</b><span>已结算</span></div><div><b>'+Math.round(win/done.length*100)+'%</b><span>胜率</span></div>'+
-        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span title="每笔按满仓100%连乘">累计(复利)</span></div>'+
-        '<div><b class="'+cl(cum2)+'">'+pc(cum2,1)+'</b><span title="按勾选时的建议仓位(档位×D2)加权逐日复利；旧记录当日等权">组合复利</span></div></div>';
+        '<div><b class="'+cl(avg)+'">'+pc(avg)+'</b><span>单笔均值</span></div><div style="cursor:pointer" onclick="showMcurve()" title="点击显示/收起曲线"><b class="'+cl(cum)+'">'+pc(cum,1)+'</b><span title="每笔按满仓100%连乘">累计(复利)</span></div>'+
+        '<div style="cursor:pointer" onclick="showMcurve()" title="点击显示/收起曲线"><b class="'+cl(cum2)+'">'+pc(cum2,1)+'</b><span title="按勾选时的建议仓位(档位×D2)加权逐日复利；旧记录当日等权">组合复利</span></div></div>'+
+        '<div id="mcurve" style="display:none;width:100%;height:300px"></div>';
     }
     html+='<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th><th></th></tr>'+
       TR.map(function(x,i){return [x,i];}).sort(function(a,b){return a[0].d<b[0].d?1:-1;}).map(function(p){
@@ -440,6 +441,48 @@ function mine(){
       saveTR();if(--left===0)fin();
     });
   });
+}
+var MCHART=null;
+function showMcurve(){
+  var w=document.getElementById('mcurve');
+  if(!w)return;
+  var open=w.style.display==='none';
+  w.style.display=open?'block':'none';
+  if(!open){if(MCHART){MCHART.dispose();MCHART=null;}return;}
+  var go=function(){drawMcurve();};
+  if(window.echarts)return go();
+  var s=document.createElement('script');s.src='../cb-signal/echarts.min.js';s.onload=go;
+  s.onerror=function(){w.innerHTML='<div style="color:#c62828;text-align:center;padding:128px 0;font-size:12px">图表库加载失败，请刷新重试</div>';};
+  document.head.appendChild(s);
+}
+function drawMcurve(){
+  var el=document.getElementById('mcurve');
+  var done=TR.filter(function(x){return x.s!=null;}).sort(function(a,b){return a.d<b.d?-1:1;});
+  if(!done.length){el.innerHTML='<div style="color:#8a8f99;text-align:center;padding:40px 0;font-size:12px">暂无已结算记录</div>';return;}
+  var nt=function(x){return x.s/x.b-1-D.cost;};
+  var l1=[],v1=[],c=1;
+  done.forEach(function(x){c*=1+nt(x);l1.push(x.d.slice(5)+' '+x.name);v1.push(+(c*100-100).toFixed(2));});
+  var byday={};done.forEach(function(x){(byday[x.d]=byday[x.d]||[]).push(x);});
+  var l2=[],v2=[],c2=1;
+  Object.keys(byday).sort().forEach(function(k){
+    var g=byday[k],dr=0,lp=g.filter(function(x){return x.pos==null;}).length;
+    g.forEach(function(x){dr+=nt(x)*(x.pos!=null?x.pos:(lp?1/lp:0));});
+    c2*=1+dr;l2.push(k.slice(5));v2.push(+(c2*100-100).toFixed(2));});
+  if(MCHART){MCHART.dispose();MCHART=null;}
+  el.innerHTML='';MCHART=echarts.init(el);
+  MCHART.setOption({legend:{data:['累计(复利)','组合复利'],textStyle:{fontSize:10},top:2},
+    grid:[{left:48,right:16,top:28,height:'34%'},{left:48,right:16,top:'64%',height:'26%'}],
+    xAxis:[{type:'category',data:l1,gridIndex:0,axisLabel:{show:false}},
+           {type:'category',data:l2,gridIndex:1,axisLabel:{fontSize:10,rotate:30}}],
+    yAxis:[{type:'value',gridIndex:0,axisLabel:{fontSize:10,formatter:'{value}%'}},
+           {type:'value',gridIndex:1,axisLabel:{fontSize:10,formatter:'{value}%'}}],
+    series:[{name:'累计(复利)',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:true,symbolSize:4,
+      lineStyle:{width:1.3,color:'#d9a13b'},itemStyle:{color:'#d9a13b'},data:v1,
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},data:[{yAxis:0}]}},
+     {name:'组合复利',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:true,symbolSize:4,
+      lineStyle:{width:1.3,color:'#00897b'},itemStyle:{color:'#00897b'},data:v2,
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},data:[{yAxis:0}]}}]});
+  MCHART.resize();
 }
 mine();
 var UP='#d62728',DN='#2ca02c',DATA=null,CH=null;
@@ -713,7 +756,7 @@ setInterval(function(){
 <div class="hd"><h1>转债隔夜信号 V3 <small style="font-size:12px;color:#8a8f99">训练更新日 {mi.get("train_end", "-")}</small></h1><div class="meta"><span class="pill">{date}</span><span class="pill">{stage}</span><span id="st"></span></div></div>
 <div class="wrap">{gauge}
 <div class="sec">今日入选 <small>训练至 {mi.get("train_end", "-")[5:]}</small></div><div id="picks"></div>
-<div class="sec">候选列表 <small>已剔除强赎风险 · 点击展开 · 排序<span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
+<div class="sec">候选列表 <small><span class="sorts"><a data-k="amt" class="on" onclick="sortBy('amt')">成交额</a><a data-k="win" onclick="sortBy('win')">胜率</a><a data-k="b" onclick="sortBy('b')">盈亏比</a></span></small></div><div class="box" id="list"></div>
 <div class="sec">已排除 <small>强赎/临近到期，不参与排名</small></div>{excl}
 <div class="sec">我的结算 <small>勾选卡片记入 · 扣 4bp 成本</small></div><div class="box" id="mine"></div>
 <details><summary>V3 全部入选的自动记录</summary><div class="in" style="padding:0">{stat_m}</div></details>
