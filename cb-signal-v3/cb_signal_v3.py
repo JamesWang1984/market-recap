@@ -299,13 +299,12 @@ function drawHot(){
         {offset:0.7/(HB-0.3),color:'rgba(200,162,0,0.16)'},
         {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
       markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#2a5298',opacity:.75},
-        data:[{yAxis:D.hotth[0],label:{formatter:''+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
-              {yAxis:D.hotth[1],label:{formatter:''+D.hotth[1],fontSize:10,color:'#e53935'}}]}},
+        data:[{yAxis:D.hotth[0],label:{formatter:'冷',fontSize:10,color:'#1b9e3e'}},
+              {yAxis:D.hotth[1],label:{formatter:'热',fontSize:10,color:'#e53935'}}]}},
      {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
       connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
       markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
-        data:[{yAxis:0.9,label:{formatter:'冷 0.9',fontSize:10,color:'#b07414',position:'start'}},
-              {yAxis:1.1,label:{formatter:'热 1.1',fontSize:10,color:'#b07414',position:'start'}}]}}]}});
+        data:[{yAxis:0.9},{yAxis:1.1}]}}]}});
   HOTCH.resize();
 }
 function drawModel(){
