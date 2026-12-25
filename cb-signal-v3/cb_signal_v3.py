@@ -298,14 +298,14 @@ function drawHot(){
         {offset:0,color:'rgba(27,158,62,0.16)'},
         {offset:0.7/(HB-0.3),color:'rgba(200,162,0,0.16)'},
         {offset:1,color:'rgba(229,57,53,0.14)'}])}},{xAxis:'max',yAxis:HB}]]},
-      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
+      markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#2a5298',opacity:.75},
         data:[{yAxis:D.hotth[0],label:{formatter:'冷 '+D.hotth[0],fontSize:10,color:'#1b9e3e'}},
               {yAxis:D.hotth[1],label:{formatter:'热 '+D.hotth[1],fontSize:10,color:'#e53935'}}]}},
      {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
       connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
       markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
-        data:[{yAxis:0.9,label:{formatter:'广冷 0.9',fontSize:10,color:'#b07414'}},
-              {yAxis:1.1,label:{formatter:'广热 1.1',fontSize:10,color:'#b07414'}}]}}]});
+        data:[{yAxis:0.9,label:{formatter:'冷 0.9',fontSize:10,color:'#b07414'}},
+              {yAxis:1.1,label:{formatter:'热 1.1',fontSize:10,color:'#b07414'}}]}}]}});
   HOTCH.resize();
 }
 function drawModel(){
@@ -590,11 +590,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
                  f"<span class='chip'><span style='color:{L}'>明日：</span>{prob_html}</span>"
                  f"<span class='chip'><span style='color:{L}'>季节：</span><span style='color:{sc_}'>{season}</span></span>"
-                 f"<span class='brk'></span>"
+                 f"<span style='flex-basis:100%;display:flex;justify-content:space-between;align-items:center;gap:6px'>"
                  f"<span class='chip'><span style='color:{L}'>广度：</span><span style='color:{bc}'>"
                  f"{hot['n_hot']}/{hot['n_total']}（≥5亿）{HOT_ICO[bs]}{bs}</span></span>"
-                 f"{on_html}"
-                 f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></div>"
+                 f"<span class='chip' style='color:{L}'>历史曲线 ▾</span></span>"
+                 f"{on_html}</div>"
                  f"<style>.ctab{{display:inline-block;padding:3px 14px;border-radius:14px;font-size:12px;"
                  f"color:#6b7280;background:#f0f2f5;cursor:pointer;margin-right:6px;user-select:none}}"
                  f".ctab.on{{color:#fff;background:#2a5298}}</style>"
@@ -602,7 +602,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:8px 4px 0'>"
                  f"<div style='padding:0 4px 8px'>"
                  f"<span id='ctab_hot' class='ctab on' onclick='switchChart(&quot;hot&quot;)'>市场热度</span>"
-                 f"<span id='ctab_model' class='ctab' onclick='switchChart(&quot;model&quot;)'>模型体检</span></div>"
+                 f"<span id='ctab_model' class='ctab' onclick='switchChart(&quot;model&quot;)'>模型效用</span></div>"
                  f"<div id='hotchart' style='width:100%;height:260px'><div style='color:#8a8f99;"
                  f"text-align:center;padding:108px 0;font-size:12px'>图表库加载中…（首次约 1~2 秒）</div></div>"
                  f"<div id='mchart' style='width:100%;height:260px;display:none'></div>"
@@ -623,7 +623,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "窗口为最近 60 / 10 个结算日滚动，混合样本外/样本内，括号标注窗口内样本外天数（训练期内样本内虚高）。"
               "红黄绿灯（尾部）：🔴 失效（价差&lt;10bp 或 top3&lt;15bp）/ 🟡 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ 🟢 有效（其余）/ ⚪ 样本内（窗口内无样本外天数，刚重训）。"
               "括号内天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
-              "历史曲线分两页：市场热度（热度+广度）、模型体检（IC/top3），按钮切换。模型页上栏=IC（紫，60d实线/10d虚线）、下栏=top3（青，同款），"
+              "历史曲线分两页：市场热度（热度+广度）、模型效用（IC/top3），按钮切换。模型页上栏=IC（紫，60d实线/10d虚线）、下栏=top3（青，同款），"
               "竖虚线=训练截止（左样本内、右样本外）。"
               "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
