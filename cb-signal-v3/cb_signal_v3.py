@@ -579,7 +579,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_html = ""
         if on_:
             LIGHT = {"有效": "🟢", "警告": "🟡", "失效": "🔴", "样本内": "⚪"}
-            on_html = ("<span style='display:flex;gap:6px;flex-wrap:wrap;align-items:center'>"
+            on_html = ("<span style='flex-basis:100%;height:0'></span>"
+                       "<span style='display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-variant-numeric:tabular-nums'>"
                        f"<span class='chip' title='训练更新日 {on_['te']}'><span style='color:{L}'>60d（{on_['oq']}）：</span>"
                        f"IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp {LIGHT.get(on_['vq'], '⚪')}</span>"
                        f"<span class='chip'><span style='color:{L}'>10d（{on_['oos']}）：</span>"
