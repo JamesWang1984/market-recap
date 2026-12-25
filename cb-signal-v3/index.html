@@ -179,7 +179,7 @@ function drawHot(){
      {type:'line',showSymbol:false,lineStyle:{width:1.3,color:'#e0861a'},itemStyle:{color:'#e0861a'},
       connectNulls:true,data:D.hot.map(function(x){return BM[x[0]]==null?null:BM[x[0]];}),
       markLine:{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#d9a13b',opacity:.8},
-        data:[{yAxis:0.9,label:{show:false}},{yAxis:1.1,label:{show:false}}]}}]}});
+        data:[{yAxis:0.9,label:{show:false}},{yAxis:1.1,label:{show:false}}]}}]});
   HOTCH.resize();
 }
 function drawModel(){
