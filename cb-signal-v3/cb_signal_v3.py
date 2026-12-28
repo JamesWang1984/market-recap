@@ -620,31 +620,24 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            # 状态灯仅异常时亮：警告=黄灯 / 失效=红灯；有效、样本内留空但占同宽灯列，行内垂直居中
+            # 状态灯仅异常时亮：警告=黄灯 / 失效=红灯，紧贴数值右侧；有效/样本内不渲染
             def _lamp(v):
                 if v == "警告":
                     tip, emo = "警告：60d IC&lt;0.05 或 10d IC&lt;0.02", "🟡"
                 elif v == "失效":
                     tip, emo = "失效：价差&lt;10bp 或 top3&lt;15bp", "🔴"
                 else:
-                    return ("<span style='display:inline-flex;align-items:center;justify-content:center;"
-                            "width:18px;flex:none'></span>")
-                return ("<span title='%s' style='display:inline-flex;align-items:center;justify-content:center;"
-                        "width:18px;flex:none;line-height:1'><span style='font-size:11px;zoom:.55'>%s</span></span>"
-                        % (tip, emo))
-            _lab = f"display:inline-block;width:70px;flex:none;color:{L}"
+                    return ""
+                return ("<span class='mlamp' title='%s'><i>%s</i></span>" % (tip, emo))
+            _lab = f"color:{L}"
             on_html = ("<span style='flex-basis:100%;height:0'></span>"
-                       "<span style='flex-basis:100%;display:flex;flex-direction:column;gap:4px'>"
-                       f"<span class='chip' title='训练更新日 {on_['te']}；括号内为窗口内样本外天数' "
-                       f"style='display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box'>"
-                       f"<span style='{_lab}'>60d（{on_['oq']}）：</span>"
-                       f"<span style='flex:1;font-variant-numeric:tabular-nums;white-space:nowrap'>"
-                       f"IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp</span>{_lamp(on_['vq'])}</span>"
-                       f"<span class='chip' title='括号内为窗口内样本外天数' "
-                       f"style='display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box'>"
-                       f"<span style='{_lab}'>10d（{on_['oos']}）：</span>"
-                       f"<span style='flex:1;font-variant-numeric:tabular-nums;white-space:nowrap'>"
-                       f"IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp</span>{_lamp(on_['v10'])}</span></span>")
+                       "<span class='mrows'>"
+                       f"<span class='chip mrow' title='训练更新日 {on_['te']}；括号内为窗口内样本外天数'>"
+                       f"<span class='mlab' style='{_lab}'>60d（{on_['oq']}）：</span>"
+                       f"<span class='mval'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp</span>{_lamp(on_['vq'])}</span>"
+                       f"<span class='chip mrow' title='括号内为窗口内样本外天数'>"
+                       f"<span class='mlab' style='{_lab}'>10d（{on_['oos']}）：</span>"
+                       f"<span class='mval'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp</span>{_lamp(on_['v10'])}</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -657,7 +650,14 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"{on_html}</div>"
                  f"<style>.ctab{{display:inline-block;padding:3px 14px;border-radius:14px;font-size:12px;"
                  f"color:#6b7280;background:#f0f2f5;cursor:pointer;margin-right:6px;user-select:none}}"
-                 f".ctab.on{{color:#fff;background:#2a5298}}</style>"
+                 f".ctab.on{{color:#fff;background:#2a5298}}"
+                 f".mrows{{flex-basis:100%;display:flex;flex-direction:column;gap:4px;min-width:0}}"
+                 f".mrow{{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;min-width:0}}"
+                 f".mlab{{display:inline-block;width:76px;flex:none;white-space:nowrap}}"
+                 f".mval{{font-variant-numeric:tabular-nums;white-space:nowrap}}"
+                 f".mlamp{{display:inline-flex;align-items:center;flex:none;line-height:1;margin-left:2px}}"
+                 f".mlamp i{{font-style:normal;font-size:11px;zoom:.55}}"
+                 f"@media(max-width:360px){{.mlab{{width:68px}}.mrow{{gap:4px}}}}</style>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:8px 4px 0'>"
                  f"<div style='padding:0 4px 8px'>"
