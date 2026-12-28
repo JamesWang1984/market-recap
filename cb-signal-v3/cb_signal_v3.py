@@ -620,7 +620,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            _LI = "font-size:10px;line-height:1;vertical-align:-1px"
+            _LI = "display:inline-block;font-size:10px;line-height:1;vertical-align:-1px;zoom:.5"
             LIGHT = {"有效": f"<span style='{_LI}'>🟢</span>", "警告": f"<span style='{_LI}'>🟡</span>",
                      "失效": f"<span style='{_LI}'>🔴</span>", "样本内": f"<span style='{_LI}'>⚪</span>"}
             _UNK = f"<span style='{_LI}'>⚪</span>"
@@ -666,7 +666,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "也是 S3 备份仓位的输入。<br>"
               "<b>模型60d/10d</b> = 当前线上模型（训练更新日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
               "窗口为最近 60 / 10 个结算日滚动，混合样本外/样本内，括号标注窗口内样本外天数（训练期内样本内虚高）。"
-              "尾部红黄绿灯（小图标）：<span style='font-size:10px'>🔴</span> 失效（价差&lt;10bp 或 top3&lt;15bp）/ <span style='font-size:10px'>🟡</span> 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ <span style='font-size:10px'>🟢</span> 有效（其余）/ <span style='font-size:10px'>⚪</span> 样本内（窗口内无样本外天数，刚重训）。"
+              "尾部红黄绿灯（小图标）：<span style='display:inline-block;font-size:10px;zoom:.5'>🔴</span> 失效（价差&lt;10bp 或 top3&lt;15bp）/ <span style='display:inline-block;font-size:10px;zoom:.5'>🟡</span> 警告（60d IC&lt;0.05、10d IC&lt;0.02）/ <span style='display:inline-block;font-size:10px;zoom:.5'>🟢</span> 有效（其余）/ <span style='display:inline-block;font-size:10px;zoom:.5'>⚪</span> 样本内（窗口内无样本外天数，刚重训）。"
               "括号内天数 = 窗口内样本外天数，仅作可信度标注（样本内虚高，读数自行折价）。"
               "历史曲线分两页：市场热度（热度+广度）、模型效用（IC/top3），按钮切换。模型页上栏=IC（紫，60d实线/10d虚线）、下栏=top3（青，同款），"
               "竖虚线=训练截止（左样本内、右样本外）。"
