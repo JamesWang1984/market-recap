@@ -632,10 +632,10 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
             _lab = f"color:{L}"
             on_html = ("<span style='flex-basis:100%;height:0'></span>"
                        "<span class='mrows'>"
-                       f"<span class='chip mrow' title='训练更新日 {on_['te']}；括号内为窗口内样本外天数'>"
+                       f"<span class='chip mrow' title='读数至 {on_['d']}；模型训练截止 {on_['te']}；括号内为窗口内样本外天数'>"
                        f"<span class='mlab' style='{_lab}'>60d（{on_['oq']}）：</span>"
                        f"<span class='mval'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp</span>{_lamp(on_['vq'])}</span>"
-                       f"<span class='chip mrow' title='括号内为窗口内样本外天数'>"
+                       f"<span class='chip mrow' title='读数至 {on_['d']}；括号内为窗口内样本外天数'>"
                        f"<span class='mlab' style='{_lab}'>10d（{on_['oos']}）：</span>"
                        f"<span class='mval'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp</span>{_lamp(on_['v10'])}</span></span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
