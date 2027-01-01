@@ -13,6 +13,7 @@ import html
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import numpy as np
@@ -232,7 +233,9 @@ function sortBy(k){SORTK=k;document.querySelectorAll('.sorts a').forEach(functio
 function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
 function annHtml(r){
   var a=r.ann||[];if(!a.length)return '';
-  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+'</div>';
+  var g=D.annAt||D.gen;
+  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+
+    '<div style="color:#a0a4ab;font-size:11px">公告更新于 '+g.slice(4,6)+'-'+g.slice(6,8)+' '+g.slice(8,10)+':'+g.slice(10,12)+'</div></div>';
 }
 function card(r,qd,inList){
   var s=r.stat||{},on=TR.some(function(x){return x.d===qd&&x.code===r.code;});
@@ -664,8 +667,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"<div id='mnote' style='display:none'>"
                  f"<div>上栏 IC、下栏超额收益（bp），两栏共用时间轴；拖拽 / 滚轮可缩放区间。全部为样本外。</div>"
                  f"<div><span style='display:inline-block;width:18px;border-top:2px solid #7b1fa2;vertical-align:middle'></span>&nbsp;"
-                 f"<b style='color:#7b1fa2'>IC（上栏）</b>＝打分池内分数与次日开盘净收益的排序相关；"
-                 f"<span style='display:inline-block;width:18px;border-top:2px solid #00897b;vertical-align:middle;margin-left:10px'></span>&nbsp;"
+                 f"<b style='color:#7b1fa2'>IC（上栏）</b>＝打分池内分数与次日开盘净收益的排序相关。</div>"
+                 f"<div><span style='display:inline-block;width:18px;border-top:2px solid #00897b;vertical-align:middle'></span>&nbsp;"
                  f"<b style='color:#00897b'>超额（下栏）</b>＝模型前3名均值 − 全池均值。</div>"
                  f"<div>实线＝60 日均值（判定用），虚线＝20 日均值。横虚线：黄＝警告线、红＝失效线（仅对实线）。</div>"
                  f"<div>灰色竖虚线：左侧＝同配置按季滚动回测，右侧＝线上模型（12-31 起为每日实盘打分记录）。</div>"
@@ -781,6 +784,7 @@ setInterval(function(){
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
+收盘记录写过后及非交易日的运行只刷新公告；持仓标的出现新的 ⚠ 公告时推送到手机<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
 <details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
 </div>
@@ -856,6 +860,54 @@ def run_watch(date: str, no_notify: bool):
     return alert
 
 
+def sync_repo():
+    """排队的任务检出的是触发时的旧提交：先拉到最新，避免按旧状态运行、推送时冲突"""
+    if os.environ.get("GITHUB_ACTIONS"):
+        try:
+            subprocess.run(["git", "pull", "-q", "--rebase", "origin", "main"], cwd=os.path.dirname(HERE), timeout=60)
+        except Exception as e:
+            print("同步仓库失败：", e)
+
+
+def refresh_announcements(now: dt.datetime, no_notify: bool):
+    """只更新页面里的公告（不动行情、排名和入选）；持仓标的出现新的 ⚠ 公告则推送"""
+    with open(PAGE3, encoding="utf-8") as f:
+        page = f.read()
+    i = page.index("<script>var D=") + len("<script>var D=")
+    data, end = json.JSONDecoder().raw_decode(page, i)
+    picks = S.load_picks(PICKS3)
+    held = set(picks.loc[picks["next_open"].isna(), "code"])
+    until = f"{now + dt.timedelta(days=1):%Y-%m-%d}"  # 晚间发布的公告常标注为次日
+    alerts, got = [], 0
+    for r in data["rows"]:
+        ann = S.announcements(r["ssym"][2:], until, days=8)
+        if not ann:  # 抓取失败时保留原有公告
+            continue
+        got += 1
+        if r["code"] in held:
+            seen = {x[1] for x in r.get("ann") or []}
+            alerts += [f"{r['name']}：{x[0]} {x[1]}" for x in ann if x[2] and x[1] not in seen]
+        r["ann"] = ann
+    if not got:
+        print("公告抓取全部失败，页面不改")
+        return
+    data["annAt"] = f"{now:%Y%m%d%H%M}"
+    with open(PAGE3, "w", encoding="utf-8") as f:
+        f.write(page[:i] + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + page[end:])
+    print(f"公告已刷新 {got} 只，持仓新增重点公告 {len(alerts)} 条")
+    if alerts and not no_notify:
+        S.notify(f"⚠️ 持仓公告 {now:%m-%d}", "\n".join(alerts),
+                 "<br>".join(html.escape(x) for x in alerts) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+
+
+def after_close(now: dt.datetime, date: str, no_notify: bool):
+    try:
+        refresh_announcements(now, no_notify)
+    except Exception as e:
+        print("公告刷新失败：", e)
+    run_watch(date, no_notify)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
@@ -863,6 +915,7 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="行情日期不是今天也照常生成（本地重建页面用）")
     a = ap.parse_args()
     os.makedirs(STATE3, exist_ok=True)
+    sync_repo()
     now = dt.datetime.now(S.TZ)
     mode = a.mode if a.mode != "auto" else ("signal" if now.time() < dt.time(15, 0) else "close")
     today = S.snapshot()
@@ -870,11 +923,11 @@ def main() -> int:
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
     if date != now.strftime("%Y-%m-%d") and not a.force:
         print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过信号")
-        run_watch(date, a.no_notify)  # 非交易日也盯梢
+        after_close(now, date, a.no_notify)  # 非交易日也刷新公告、盯梢
         return 0
     if mode == "close" and not a.force and S.closed_today(date):
-        print(f"{date} 收盘记录已写过，跳过（避免盘后数据改写当天入选）")
-        run_watch(date, a.no_notify)
+        print(f"{date} 收盘记录已写过，只刷新公告（避免盘后数据改写当天入选）")
+        after_close(now, date, a.no_notify)
         return 0
     today["risk"] = S.redeem_risk(today, date)
     t = S.evaluate(today, date)
