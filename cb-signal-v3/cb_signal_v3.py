@@ -762,7 +762,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "随实时入选重算，合计上限 100%（不融资），推送同一算法。2024-26 滚动样本外年化 49.6%/夏普 2.84/回撤 -6.8%。<br>"
               f"<b>S3 备份仓位</b>：总仓 = clip(≥5亿只数/250日中位, 0.6~1.3)，当前 ×{s3v if s3v is not None else '-'}"
               "，仅在模型不可用时使用。<br>"
-              "<b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；低开 &lt;1% 或 &gt;5% → 开盘即卖。"
+              "<b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；低开 &lt;1% 或 &gt;5% → 开盘即卖（09:26 推送给出每只的卖法和挂单价）。"
               "2024-26 样本外（叠加 D2，未设仓位上限）：挂+0.5% 年化 101.5%/夏普 4.45/回撤 -5.3%；挂回本价（零拟合稳健版）92.9%/4.16/-5.4%；"
               "现行开盘卖 59.5%/3.01/-4.2%。结算记录仍按开盘卖口径，新规则盘中手动执行。<br>"
               "<b>不赎承诺倒计时</b> = 集思录 G 状态票的承诺到期/强赎计数重开日（≤60 天时显示黄色提醒，不剔除）："
@@ -837,7 +837,7 @@ setInterval(function(){
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 公告在打开页面时由浏览器直接从东方财富抓取，抓取失败则显示定时任务最近一次写入的内容<br>
-07:00 刷新公告；开盘后 09:35 结算昨夜入选并更新模型效用；14:25/14:40/14:50 选债推送；15:20 记录当天入选<br>
+07:00 刷新公告；09:26 推送卖出指令、结算昨夜入选并更新模型效用；14:25/14:40/14:50 选债推送；15:20 记录当天入选<br>
 收盘记录写过后及非交易日的运行只刷新公告；持仓标的出现新的 ⚠ 公告时推送到手机<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
 <details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
@@ -1005,22 +1005,56 @@ def patch_page():
         f.write(page)
 
 
+def sell_orders(pend: pd.DataFrame, opens: dict):
+    """昨夜持仓今天的卖法（页面“低开应对”）：低开 1%~5% 挂 买入价+0.5% 限价卖，其余开盘即卖。
+    返回 (推送行, 挂单只数, 开盘卖只数)"""
+    lines, n_lim, n_open = [], 0, 0
+    for _, r in pend.iterrows():
+        buy, o = float(r["close"]), opens.get(r["code"])
+        limit = round(buy * 1.005, 3)
+        if not o or o != o:
+            lines.append(f"{r['name']}：开盘价未取到，请自行查看（买入价 {buy:.3f}；低开 1%~5% 挂 {limit:.3f}）")
+            continue
+        chg = o / buy - 1
+        head = f"{r['name']}：开盘 {o:.3f}（{chg:+.1%}）→ "
+        if -0.05 < chg < -0.01:
+            n_lim += 1
+            lines.append(head + f"挂限价 {limit:.3f} 卖，14:55 未成交撤单改市价")
+        else:
+            n_open += 1
+            lines.append(head + "开盘即卖")
+    return lines, n_lim, n_open
+
+
 def settle_open(date: str, today: pd.DataFrame, no_notify: bool):
-    """开盘后：结算昨夜入选与模型效用打分"""
+    """开盘价确定后（9:25 起）：推送卖出指令，结算昨夜入选与模型效用打分"""
     pre = S.load_picks(PICKS3)
-    if len(pre[pre["next_open"].isna() & (pre["date"] < date)]):
+    pend = pre[pre["next_open"].isna() & (pre["date"] < date)]
+    if len(pend):
         S.settle_and_record(today.assign(mpick=False), date, today, "mpick", PICKS3)
-    monitor.guarded(lambda: monitor.settle(S, STATE3, date, today), 300)
-    patch_page()
+    monitor.guarded(lambda: monitor.settle(S, STATE3, date, today), 60)
     st, done = newly_settled(pre)
     print(f"开盘结算 {len(st)} 笔")
-    if len(st) and not no_notify:
+    if len(pend):
+        try:  # 只对上一交易日买入的给卖出指令，更早的漏结算记录早已卖出
+            cal = S.kline("sh000001", 15)["date"]
+            prev = cal[cal < date].max()
+        except Exception:
+            prev = pend["date"].max()
+        orders, n_lim, n_open = sell_orders(pend[pend["date"] == prev], today.set_index("code")["open"].to_dict())
+        lines = (["【卖出指令】"] + orders) if orders else []
+        if len(st):
+            lines += settlement_lines(st, done)
+            if n_lim:
+                lines.append("（结算记录按开盘价计，挂单实际成交价会不同）")
         on, _ = monitor_data(set())
-        lines = settlement_lines(st, done)
         if on:
             lines.append(f"模型效用：{on['v']}（至 {on['d'][5:]}）")
-        title = f"转债V3结算 {date[5:]}：昨夜净均 {(st['ret'] - S.COST).mean() * 100:+.2f}%"
-        S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+        print("\n".join(lines))
+        if orders and not no_notify:
+            title = f"转债V3卖出 {date[5:]}：挂单 {n_lim} 只 · 开盘卖 {n_open} 只"
+            S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+    patch_page()
     run_watch(date, no_notify)
 
 
