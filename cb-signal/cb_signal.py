@@ -447,6 +447,12 @@ def evaluate(today: pd.DataFrame, date: str) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- 状态
+def closed_today(date: str) -> bool:
+    """历史快照只在收盘模式写入；已写过说明当天收盘记录完成。
+    之后（如 GitHub 定时延迟到晚上）再跑会用盘后更新的强赎等数据改写当天入选，应跳过。"""
+    return date in set(load_hist()["date"].astype(str))
+
+
 def save_history(today: pd.DataFrame, date: str):
     h = load_hist()
     new = today[["code", "amount", "premium"]].assign(date=date)[["date", "code", "amount", "premium"]]
@@ -901,6 +907,9 @@ def main() -> int:
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
     if date != now.strftime("%Y-%m-%d") and not a.force:
         print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过")
+        return 0
+    if mode == "close" and not a.force and closed_today(date):
+        print(f"{date} 收盘记录已写过，跳过（避免盘后数据改写当天入选）")
         return 0
     today["risk"] = redeem_risk(today, date)
     t = evaluate(today, date)

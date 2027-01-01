@@ -18,7 +18,7 @@ GitHub 自带定时不可靠（2026-12-09 实测一次未触发），改由 cron
 ## 推送
 | 渠道 | 设置方法 |
 |---|---|
-| ntfy（默认已开） | 手机装 ntfy App（安卓应用商店 / iOS App Store），订阅主题 `cb-jw-3l9tj1k4c6`。想换私密主题：在仓库 Settings → Secrets and variables → Actions 新建 `NTFY_TOPIC` |
+| ntfy | 手机装 ntfy App（安卓应用商店 / iOS App Store），订阅一个自定义的长随机主题名；在仓库 Settings → Secrets and variables → Actions 新建 `NTFY_TOPIC` 填同一个名字。主题名不要写进代码（仓库公开，知道主题的人可以发消息） |
 | PushPlus（微信） | 在 pushplus.plus 微信扫码拿 token，新建 Secret `PUSHPLUS_TOKEN` |
 | Server酱（微信） | 在 sct.ftqq.com 拿 SendKey，新建 Secret `SERVERCHAN_KEY` |
 

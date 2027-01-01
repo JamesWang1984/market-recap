@@ -107,31 +107,25 @@ def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, ba
             if ph:
                 ser = pd.Series({pd.Timestamp(k): v for k, v in ph.items()}).sort_index()
                 ser.loc[pd.Timestamp(date)] = r["premium"]
-                ser = ser.tail(61)
-                if len(ser) >= 41:
-                    base = ser.iloc[:-1].tail(60)
-                    sd = base.std()
-                    if sd == sd and sd > 0:
-                        f["z60"] = (ser.iloc[-1] - base.mean()) / max(sd, 0.05)
+                w = ser.sort_index().tail(60)  # 与训练一致：60 日窗口含当日
+                if len(w) >= 40:
+                    f["z60"] = (w.iloc[-1] - w.mean()) / max(w.std(), 0.05)
         except Exception:
             pass
         try:  # amt_z60：成交额 60 日 z（腾讯日K + 盘中校准的成交额）
-            if b is not None and "amt" in b.columns and len(b) >= 41:
-                ser = b["amt"].tail(61)
-                base = ser.iloc[:-1].tail(60)
-                sd = base.std()
-                if sd == sd and sd > 1e-4:
-                    f["amt_z60"] = (ser.iloc[-1] - base.mean()) / sd
+            if b is not None and "amt" in b.columns and len(b) >= 40:
+                w = b["amt"].tail(60)
+                f["amt_z60"] = (w.iloc[-1] - w.mean()) / max(w.std(), 0.01)  # amt 单位亿，训练下限 1e6 元
         except Exception:
             pass
         try:  # r_cb5：5 日涨幅；gap_ma3：gap 3 日均值
             if b is not None and len(b) >= 6:
                 f["r_cb5"] = b["close"].iloc[-1] / b["close"].iloc[-6] - 1
             if b is not None and s is not None:
-                m = b[["date", "close"]].merge(s[["date", "close"]], on="date", how="inner")
+                m = b[["date", "close"]].merge(s[["date", "close"]], on="date", how="inner", suffixes=("_b", "_s"))
                 if len(m) >= 4:
-                    rb = m["close"].pct_change()
-                    rs = m["close"].pct_change()
+                    rb = m["close_b"].pct_change()
+                    rs = m["close_s"].pct_change()
                     gp = (rb - rs).dropna()
                     if len(gp) >= 3:
                         f["gap_ma3"] = gp.tail(3).mean()
@@ -890,6 +884,10 @@ def main() -> int:
     if date != now.strftime("%Y-%m-%d") and not a.force:
         print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过信号")
         run_watch(date, a.no_notify)  # 非交易日也盯梢
+        return 0
+    if mode == "close" and not a.force and S.closed_today(date):
+        print(f"{date} 收盘记录已写过，跳过（避免盘后数据改写当天入选）")
+        run_watch(date, a.no_notify)
         return 0
     today["risk"] = S.redeem_risk(today, date)
     t = S.evaluate(today, date)
