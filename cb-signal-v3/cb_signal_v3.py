@@ -360,7 +360,7 @@ function draw(qdate,label){
   var ws=mp.map(function(r){return WM[r.code];}),tot=ws.reduce(function(a,b){return a+b;},0);
   mp.forEach(function(r){WM[r.code]=WM[r.code]/Math.max(tot,1);});
   var mx=mp.length?Math.max.apply(null,mp.map(function(r){return r.ms||0;})):0;
-  POSD2=mp.length?Math.min(1.5,Math.max(0.3,mx/0.003)):0;
+  POSD2=mp.length?Math.min(1.5,Math.max(0.3,mx/0.003),1/mp.reduce(function(a,r){return a+WM[r.code];},0)):0;  // 合计上限 100%
   document.getElementById('picks').innerHTML=mp.length?mp.map(function(r){return card(r,qdate,false);}).join('')
     :'<div class="empty">暂无满足全部条件的转债</div>';
   var ds=rs.slice();
@@ -759,11 +759,11 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
     posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"
               "<b>D2 仓位</b>：入选卡片的「建议仓位」= 模型权重 × 总仓系数；总仓系数 = clip(当日最高模型分/0.3%, 0.3~1.5)，"
-              "随实时入选重算，合计超 100% 需融资。2024-26 样本外 68.0%/3.30/-5.1%。<br>"
+              "随实时入选重算，合计上限 100%（不融资），推送同一算法。2024-26 滚动样本外年化 49.6%/夏普 2.84/回撤 -6.8%。<br>"
               f"<b>S3 备份仓位</b>：总仓 = clip(≥5亿只数/250日中位, 0.6~1.3)，当前 ×{s3v if s3v is not None else '-'}"
               "，仅在模型不可用时使用。<br>"
               "<b>低开应对</b>：次日低开 1%~5% → 挂 买入价+0.5% 限价卖（14:55 未成交撤单改市价）；低开 &lt;1% 或 &gt;5% → 开盘即卖。"
-              "2024-26 样本外（叠加 D2）：挂+0.5% 年化 101.5%/夏普 4.45/回撤 -5.3%；挂回本价（零拟合稳健版）92.9%/4.16/-5.4%；"
+              "2024-26 样本外（叠加 D2，未设仓位上限）：挂+0.5% 年化 101.5%/夏普 4.45/回撤 -5.3%；挂回本价（零拟合稳健版）92.9%/4.16/-5.4%；"
               "现行开盘卖 59.5%/3.01/-4.2%。结算记录仍按开盘卖口径，新规则盘中手动执行。<br>"
               "<b>不赎承诺倒计时</b> = 集思录 G 状态票的承诺到期/强赎计数重开日（≤60 天时显示黄色提醒，不剔除）："
               "到期后计数重新起算，若再次满足条件并公告强赎，高溢价转债会在 2~3 个交易日内溢价压向 0、价格向转股价值收敛"
@@ -962,6 +962,15 @@ def after_close(now: dt.datetime, date: str, no_notify: bool):
     run_watch(date, no_notify)
 
 
+def pos_weights(scores: list) -> list:
+    """建议仓位 = 模型档位 × D2 总仓系数，合计上限 100%（与页面 JS 一致）"""
+    w = S.w_model(scores)
+    if not w:
+        return []
+    k = min(1.5, max(0.3, max(scores) / 0.003), 1 / sum(w))
+    return [x * k for x in w]
+
+
 def settlement_lines(st: pd.DataFrame, done: pd.DataFrame) -> list:
     """推送里的昨夜结算段"""
     lines = ["【昨夜结算】"]
@@ -1111,7 +1120,7 @@ def main() -> int:
             hhmm = f"{qtime[8:10]}:{qtime[10:12]}"
             tag = "" if mode == "signal" else "（收盘后才算出，盘中定时任务延迟）"
             lines = ["【V3 模型版】仓位"]
-            wm = S.w_model(mpicks["ms"].tolist())
+            wm = pos_weights(mpicks["ms"].tolist())
             lines += [f"{r['name']} {r['price']:.2f}　{w * 100:.0f}%　模型分 {r['ms'] * 100:+.2f}%"
                       for (_, r), w in zip(mpicks.iterrows(), wm)] or ["无"]
             seen, warn = set(), []
