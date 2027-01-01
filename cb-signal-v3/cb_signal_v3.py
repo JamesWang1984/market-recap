@@ -231,10 +231,11 @@ function chips(r){
 var OPEN={},WM={},POSD2=0,SORTK='amt';
 function sortBy(k){SORTK=k;document.querySelectorAll('.sorts a').forEach(function(a){a.className=a.getAttribute('data-k')===k?'on':'';});drawAgain();}
 function norm(w){var s=w.reduce(function(a,b){return a+b;},0);return w.map(function(x){return x/Math.max(s,1);});}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function annHtml(r){
   var a=r.ann||[];if(!a.length)return '';
-  var g=D.annAt||D.gen;
-  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+x[1]+'</a>';}).join('')+
+  var g=r.annAt||D.annAt||D.gen;
+  return '<div class="ann">'+a.map(function(x){return '<a class="'+(x[2]?'hot':'')+'" href="'+x[3]+'" target="_blank">'+(x[2]?'⚠ ':'')+x[0]+' '+esc(x[1])+'</a>';}).join('')+
     '<div style="color:#a0a4ab;font-size:11px">公告更新于 '+g.slice(4,6)+'-'+g.slice(6,8)+' '+g.slice(8,10)+':'+g.slice(10,12)+'</div></div>';
 }
 function card(r,qd,inList){
@@ -398,6 +399,43 @@ function refresh(){
 draw(D.date,'<span class="dot"></span>定时快照 '+D.date.slice(5)+' '+D.qtime);
 refresh();
 setInterval(function(){if(trading())refresh();},15000);
+// ---- 公告：打开页面时由浏览器直接抓东财（须不带来源页，否则被拦截）；失败保留定时任务写入的公告
+var ANNT=0;
+function p2(n){return (n<10?'0':'')+n;}
+function ymd(t){return t.getFullYear()+'-'+p2(t.getMonth()+1)+'-'+p2(t.getDate());}
+function annHot(t){
+  var has=function(k){return t.indexOf(k)>=0;};
+  if((D.annBenign||[]).some(has))return 0;
+  if(has('赎回')&&!has('转债')&&!has('可转'))return 0;
+  return (D.annKeys||[]).some(has)?1:0;
+}
+function annFetch(r){
+  return new Promise(function(done){
+    var cb='ann_'+r.code,sc=document.createElement('script'),timer=setTimeout(end,15000);
+    function end(){clearTimeout(timer);window[cb]=function(){};sc.remove();done();}
+    window[cb]=function(j){
+      var since=ymd(new Date(bj().getTime()-7*864e5)),out=[];
+      (((j||{}).data||{}).list||[]).forEach(function(x){
+        var tm=String(x.display_time||x.notice_date||'').slice(0,16);
+        if(!x.art_code||!tm||tm.slice(0,10)<since)return;
+        var t=String(x.title||'');
+        [':','：'].forEach(function(c){var i=t.indexOf(c);if(i>=0)t=t.slice(i+1);});
+        out.push([tm.slice(5),t,annHot(t),'https://np-info.eastmoney.com/wap/notice/?infocode='+x.art_code]);
+      });
+      if(out.length){var n=bj();r.ann=out;r.annAt=ymd(n).replace(/-/g,'')+p2(n.getHours())+p2(n.getMinutes());}
+      end();
+    };
+    sc.referrerPolicy='no-referrer';sc.onerror=end;
+    sc.src='https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=15&page_index=1&ann_type=A&client_source=web&stock_list='+r.ssym.slice(2)+'&cb='+cb;
+    document.head.appendChild(sc);
+  });
+}
+function loadAnn(){
+  ANNT=Date.now();
+  Promise.all(D.rows.map(annFetch)).then(function(){draw(LASTQ[0],LASTQ[1]);});
+}
+loadAnn();
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-ANNT>3e5)loadAnn();});
 function saveTR(){localStorage.setItem('cb3Trades',JSON.stringify(TR));}
 function tick(code,name,sym,d,on,pos){
   TR=TR.filter(function(x){return !(x.d===d&&x.code===code);});
@@ -590,6 +628,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     data["mhist"] = [x for x in on.pop("hist", []) if not hot_dates or x[0] in hot_dates]
     data["on"] = on
     data["hotth"] = list(HOT_TH)
+    data["annKeys"], data["annBenign"] = list(S.ANN_KEYS), list(S.ANN_BENIGN)
     gauge = ""
     if hot.get("hot10_x") is not None:
         st_ = hot["state"]
@@ -783,6 +822,7 @@ setInterval(function(){
 {hotdoc}{posdoc}
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
+公告在打开页面时由浏览器直接从东方财富抓取，抓取失败则显示定时任务最近一次写入的内容<br>
 定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
 收盘记录写过后及非交易日的运行只刷新公告；持仓标的出现新的 ⚠ 公告时推送到手机<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
