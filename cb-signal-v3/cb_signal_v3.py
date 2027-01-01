@@ -921,8 +921,9 @@ def main() -> int:
     today = S.snapshot()
     qtime = today["qtime"].max()
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
-    if date != now.strftime("%Y-%m-%d") and not a.force:
-        print(f"行情日期 {date} 不是今天 {now:%Y-%m-%d}（非交易日），跳过信号")
+    # 开盘前与非交易日一样处理：此时没有成交数据，只刷新公告
+    if (date != now.strftime("%Y-%m-%d") or now.time() < dt.time(9, 25)) and not a.force:
+        print(f"行情日期 {date}，当前 {now:%Y-%m-%d %H:%M}（非交易日或开盘前），跳过信号")
         after_close(now, date, a.no_notify)  # 非交易日也刷新公告、盯梢
         return 0
     if mode == "close" and not a.force and S.closed_today(date):
