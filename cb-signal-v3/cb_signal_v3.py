@@ -655,13 +655,15 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            emo = {"正常": "🟢", "警告": "🟡", "失效": "🔴"}[on_["v"]]
+            # 正常不显示图标；警告=黄 ⚠、失效=绿 ⚠（\ufe0e 让 ⚠ 按文字字形显示，颜色才生效）
+            ico = {"警告": HOT_C["温"], "失效": HOT_C["冷"]}.get(on_["v"])
+            emo = f"<span style='color:{ico}'>⚠\ufe0e</span> " if ico else ""
             fmt = lambda v, f: "-" if v is None else format(v, f)
             tip = f"样本外读数至 {on_['d']}；实盘记录 {on_['nlive']} 天；超额=模型前3−全池均值"
             _row = lambda lab, val: (f"<span class='chip mrow' title='{tip}'><span class='mlab' style='color:{L}'>{lab}</span>"
                                      f"<span class='mval'>{val}</span></span>")
             on_html = ("<span style='flex-basis:100%;height:0'></span><span class='mrows'>"
-                       + _row("模型：", f"{emo} {on_['v']}（至 {on_['d'][5:]}）")
+                       + _row("模型：", f"{emo}{on_['v']}（至 {on_['d'][5:]}）")
                        + _row("60日：", f"IC {fmt(on_['ic60'], '.3f')} · 超额 {fmt(on_['ex60'], '+.0f')}bp")
                        + _row("20日：", f"IC {fmt(on_['ic20'], '.3f')} · 超额 {fmt(on_['ex20'], '+.0f')}bp")
                        + _row("仓位：", f"D2较等权 {fmt(on_['d2'], '+.0f')}bp（60日）")
@@ -723,9 +725,9 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>模型效用</b>（每个交易日收盘后自动检验，全部样本外）：打分池 = 成交额前 50（剔除强赎风险、涨停、次新），"
               "按次日开盘结算、扣 4bp。IC = 池内排序相关；超额 = 模型前3名均值 − 全池均值（剔除大盘涨跌）；"
               "仓位 = 候选按 D2 系数加权的收益 − 等权收益（模型实际主要靠这一项起作用）。"
-              "<span style='display:inline-block;font-size:10px;zoom:.5'>🔴</span> 失效：60 日 IC 或超额低于滚动回测的 2% 分位；"
-              "<span style='display:inline-block;font-size:10px;zoom:.5'>🟡</span> 警告：60 日任一项低于 10% 分位，或 20 日两项都低于 10% 分位；"
-              "否则<span style='display:inline-block;font-size:10px;zoom:.5'>🟢</span>正常。回测检验：有效模型约 4% 的时间误报失效，"
+              "<span style='color:#1b9e3e'>⚠\ufe0e</span> 失效：60 日 IC 或超额低于滚动回测的 2% 分位；"
+              "<span style='color:#c8a200'>⚠\ufe0e</span> 警告：60 日任一项低于 10% 分位，或 20 日两项都低于 10% 分位；"
+              "否则正常（不显示图标）。回测检验：有效模型约 4% 的时间误报失效，"
               "随机打分约 92% 判失效。历史曲线分两页：市场热度（热度+广度）、模型效用（IC/超额），按钮切换。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
