@@ -142,8 +142,8 @@ def _settle(S, sc: pd.DataFrame, date: str, opens: dict) -> set:
     return done
 
 
-def run(S, state: str, date: str, today: pd.DataFrame, scored: pd.DataFrame):
-    """结算之前的打分、写入当日打分。scored：列为 SCORE_COLS（不含 next_open）"""
+def settle(S, state: str, date: str, today: pd.DataFrame) -> pd.DataFrame:
+    """用开盘价结算之前的打分并记录读数，返回打分表（开盘后任务调用；收盘任务兜底）"""
     sp, lp = os.path.join(state, "monitor_scores.csv"), os.path.join(state, "monitor_live.csv")
     sc = _read(sp, SCORE_COLS)
     sc["next_open"] = sc["next_open"].astype(float)
@@ -160,8 +160,16 @@ def run(S, state: str, date: str, today: pd.DataFrame, scored: pd.DataFrame):
         live = _read(lp, DAY_COLS)
         parts = [p for p in (live[~live["date"].isin(done)], pd.DataFrame(rows)) if len(p)]
         pd.concat(parts).sort_values("date")[DAY_COLS].to_csv(lp, index=False)
+    if done:
+        sc[SCORE_COLS].to_csv(sp, index=False)
+    return sc
+
+
+def run(S, state: str, date: str, today: pd.DataFrame, scored: pd.DataFrame):
+    """结算之前的打分、写入当日打分。scored：列为 SCORE_COLS（不含 next_open）"""
+    sc = settle(S, state, date, today)
     parts = [p for p in (sc[sc["date"] != date], scored.assign(next_open=np.nan)) if len(p)]
     sc = pd.concat(parts, ignore_index=True)
     keep = sorted(sc["date"].unique())[-KEEP_DAYS:]
-    sc[sc["date"].isin(keep)][SCORE_COLS].to_csv(sp, index=False)
+    sc[sc["date"].isin(keep)][SCORE_COLS].to_csv(os.path.join(state, "monitor_scores.csv"), index=False)
     print(f"监控打分已记录 {len(scored)} 只")

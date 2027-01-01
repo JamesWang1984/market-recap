@@ -5,6 +5,8 @@
 模型文件在 cb-signal-v3/model/lgb.txt。
 
 状态与输出全部隔离在 cb-signal-v3/ 内；首次运行自动从 cb-signal/state 引导历史快照。
+定时（北京时间）按触发时刻分工：开盘前/非交易日只刷新公告；9:25~14:00 结算昨夜入选与模型效用；
+14:00~15:00 盘中选债推送；15:00 后记录当天入选。
 页面 https://…/market-recap/cb-signal-v3/
 """
 import argparse
@@ -12,6 +14,7 @@ import datetime as dt
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -591,6 +594,52 @@ def update_hotness(today: pd.DataFrame, date: str) -> dict:
     return out
 
 
+def monitor_data(hot_dates: set):
+    """模型效用读数（monitor.py：滚动样本外基线 + 实盘记录）与页面历史曲线"""
+    try:
+        on = monitor.report(STATE3)
+    except Exception as e:
+        print("模型效用读数失败：", e)
+        on = {}
+    return on, [x for x in on.pop("hist", []) if not hot_dates or x[0] in hot_dates]
+
+
+def monitor_html(on_: dict) -> str:
+    """热度仪表里的模型效用几行"""
+    if not on_:
+        return ""
+    L = HOT_LAB
+    # 正常不显示图标；警告=黄 ⚠、失效=绿 ⚠（\ufe0e 让 ⚠ 按文字字形显示，颜色才生效）
+    ico = {"警告": HOT_C["温"], "失效": HOT_C["冷"]}.get(on_["v"])
+    emo = f"<span style='color:{ico}'>⚠\ufe0e</span> " if ico else ""
+    fmt = lambda v, f: "-" if v is None else format(v, f)
+    tip = f"样本外读数至 {on_['d']}；实盘记录 {on_['nlive']} 天；超额=模型前3−全池均值"
+    _row = lambda lab, val: (f"<span class='chip mrow' title='{tip}'><span class='mlab' style='color:{L}'>{lab}</span>"
+                             f"<span class='mval'>{val}</span></span>")
+    return ("<span style='flex-basis:100%;height:0'></span><span class='mrows'>"
+            + _row("模型：", f"{emo}{on_['v']}（至 {on_['d'][5:]}）")
+            + _row("60日：", f"IC {fmt(on_['ic60'], '.3f')} · 超额 {fmt(on_['ex60'], '+.0f')}bp")
+            + _row("20日：", f"IC {fmt(on_['ic20'], '.3f')} · 超额 {fmt(on_['ex20'], '+.0f')}bp")
+            + _row("仓位：", f"D2较等权 {fmt(on_['d2'], '+.0f')}bp（60日）")
+            + "</span>")
+
+
+def record_html(path: str) -> str:
+    """自动记录的结算表"""
+    done = S.load_picks(path).dropna(subset=["ret"])
+    if not len(done):
+        return "<div class='empty'>暂无（收盘记录、次日开盘后结算）</div>"
+    net = done["ret"] - S.COST
+    cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
+    return (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
+            f"<div><b class=\"{'up' if net.mean() > 0 else 'dn'}\">{net.mean() * 100:+.2f}%</b><span>单笔均值</span></div>"
+            f"<div><b class=\"{'up' if cum > 0 else 'dn'}\">{cum:+.1%}</b><span>等权累计</span></div></div>"
+            "<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr>" + "".join(
+                f"<tr><td>{r['date'][5:]}</td><td>{html.escape(r['name'])}</td><td>{r['close']:.2f}</td>"
+                f"<td>{r['next_open']:.2f}</td><td class=\"{'up' if r['ret'] > 0 else 'dn'}\">{S.pct(r['ret'])}</td></tr>"
+                for _, r in done.tail(20).iloc[::-1].iterrows()) + "</table>")
+
+
 def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = None, hot: dict = None):
     charts = charts or {}
     h = S.load_hist().dropna(subset=["amount", "premium"])
@@ -618,15 +667,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
     data["bhot"] = hot.get("bhist") or []
-    # ---- 线上模型效用（monitor.py：滚动样本外基线 + 实盘记录）
-    try:
-        on = monitor.report(STATE3)
-    except Exception as e:
-        print("模型效用读数失败：", e)
-        on = {}
-    hot_dates = {x[0] for x in (hot.get("hist") or [])}
-    data["mhist"] = [x for x in on.pop("hist", []) if not hot_dates or x[0] in hot_dates]
-    data["on"] = on
+    data["on"], data["mhist"] = monitor_data({x[0] for x in (hot.get("hist") or [])})
     data["hotth"] = list(HOT_TH)
     data["annKeys"], data["annBenign"] = list(S.ANN_KEYS), list(S.ANN_BENIGN)
     gauge = ""
@@ -652,22 +693,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         prob_html = "·".join(f"<span style='color:{HOT_C['冷温热'[k]] if k == _mx else '#a0a4ab'}'>"
                              f"{'冷温热'[k]}{tr_[k]:.0%}</span>" for k in range(3))
         L = HOT_LAB
-        on_ = data["on"]
-        on_html = ""
-        if on_:
-            # 正常不显示图标；警告=黄 ⚠、失效=绿 ⚠（\ufe0e 让 ⚠ 按文字字形显示，颜色才生效）
-            ico = {"警告": HOT_C["温"], "失效": HOT_C["冷"]}.get(on_["v"])
-            emo = f"<span style='color:{ico}'>⚠\ufe0e</span> " if ico else ""
-            fmt = lambda v, f: "-" if v is None else format(v, f)
-            tip = f"样本外读数至 {on_['d']}；实盘记录 {on_['nlive']} 天；超额=模型前3−全池均值"
-            _row = lambda lab, val: (f"<span class='chip mrow' title='{tip}'><span class='mlab' style='color:{L}'>{lab}</span>"
-                                     f"<span class='mval'>{val}</span></span>")
-            on_html = ("<span style='flex-basis:100%;height:0'></span><span class='mrows'>"
-                       + _row("模型：", f"{emo}{on_['v']}（至 {on_['d'][5:]}）")
-                       + _row("60日：", f"IC {fmt(on_['ic60'], '.3f')} · 超额 {fmt(on_['ex60'], '+.0f')}bp")
-                       + _row("20日：", f"IC {fmt(on_['ic20'], '.3f')} · 超额 {fmt(on_['ex20'], '+.0f')}bp")
-                       + _row("仓位：", f"D2较等权 {fmt(on_['d2'], '+.0f')}bp（60日）")
-                       + "</span>")
+        on_html = f"<!--mon-->{monitor_html(data['on'])}<!--/mon-->"
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -722,7 +748,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
               "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
               "也是 S3 备份仓位的输入。<br>"
-              "<b>模型效用</b>（每个交易日收盘后自动检验，全部样本外）：打分池 = 成交额前 50（剔除强赎风险、涨停、次新），"
+              "<b>模型效用</b>（每个交易日自动检验，收盘打分、次日开盘后结算，全部样本外）：打分池 = 成交额前 50（剔除强赎风险、涨停、次新），"
               "按次日开盘结算、扣 4bp。IC = 池内排序相关；超额 = 模型前3名均值 − 全池均值（剔除大盘涨跌）；"
               "仓位 = 候选按 D2 系数加权的收益 − 等权收益（模型实际主要靠这一项起作用）。"
               "<span style='color:#1b9e3e'>⚠\ufe0e</span> 失效：60 日 IC 或超额低于滚动回测的 2% 分位；"
@@ -754,21 +780,7 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     else:
         excl = "<div class='empty'>成交前 20 中无强赎/临近到期风险</div>"
 
-    def record(path):
-        done = S.load_picks(path).dropna(subset=["ret"])
-        if not len(done):
-            return "<div class='empty'>暂无（收盘模式自动记录）</div>"
-        net = done["ret"] - S.COST
-        cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
-        return (f"<div class='stat'><div><b>{len(done)}</b><span>已结算笔数</span></div><div><b>{(net > 0).mean():.0%}</b><span>胜率</span></div>"
-                f"<div><b class=\"{'up' if net.mean() > 0 else 'dn'}\">{net.mean() * 100:+.2f}%</b><span>单笔均值</span></div>"
-                f"<div><b class=\"{'up' if cum > 0 else 'dn'}\">{cum:+.1%}</b><span>等权累计</span></div></div>"
-                "<table><tr><th>买入日</th><th>名称</th><th>收盘买</th><th>次日开盘</th><th>隔夜</th></tr>" + "".join(
-                    f"<tr><td>{r['date'][5:]}</td><td>{html.escape(r['name'])}</td><td>{r['close']:.2f}</td>"
-                    f"<td>{r['next_open']:.2f}</td><td class=\"{'up' if r['ret'] > 0 else 'dn'}\">{S.pct(r['ret'])}</td></tr>"
-                    for _, r in done.tail(20).iloc[::-1].iterrows()) + "</table>")
-
-    stat_m = record(PICKS3)
+    stat_m = f"<!--rec-->{record_html(PICKS3)}<!--/rec-->"
     stage = "盘中预选" if mode == "signal" else "收盘确认"
     flip_css = (
         "#flipcard{position:relative;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.3,.75,.35,1)}"
@@ -825,7 +837,7 @@ setInterval(function(){
 <details><summary>数据与更新</summary><div class="in">
 页面打开即从腾讯行情拉最新价，交易时段每 15 秒刷新并在浏览器重算排名与条件（模型分沿用最近一次定时快照，实时只影响候选条件）<br>
 公告在打开页面时由浏览器直接从东方财富抓取，抓取失败则显示定时任务最近一次写入的内容<br>
-定时任务与旧页面同一节奏（14:25/14:40/14:50 选债推送，15:20 结算）；状态文件独立存于 cb-signal-v3/state/<br>
+07:00 刷新公告；开盘后 09:35 结算昨夜入选并更新模型效用；14:25/14:40/14:50 选债推送；15:20 记录当天入选<br>
 收盘记录写过后及非交易日的运行只刷新公告；持仓标的出现新的 ⚠ 公告时推送到手机<br>
 数据：东方财富（转股价、溢价率历史、公告）、腾讯（行情、日K）、集思录（强赎）</div></details>
 <details><summary>风险提示</summary><div class="in">盘后突发公告（强赎、下修、正股停牌等）仍可能出现；高价高溢价转债波动大。本页内容仅供个人参考，不构成投资建议。</div></details>
@@ -950,16 +962,71 @@ def after_close(now: dt.datetime, date: str, no_notify: bool):
     run_watch(date, no_notify)
 
 
+def settlement_lines(st: pd.DataFrame, done: pd.DataFrame) -> list:
+    """推送里的昨夜结算段"""
+    lines = ["【昨夜结算】"]
+    lines += [f"{r['name']} {r['close']:.2f}→{r['next_open']:.2f} {S.pct(r['ret'])}" for _, r in st.iterrows()]
+    lines.append(f"昨夜净均 {(st['ret'] - S.COST).mean() * 100:+.2f}%（已扣4bp）")
+    net = done["ret"] - S.COST
+    cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
+    lines.append(f"累计 {len(done)} 笔 胜率 {(net > 0).mean():.0%} 单笔 {net.mean() * 100:+.2f}% 等权 {cum:+.1%}")
+    return lines
+
+
+def newly_settled(pre: pd.DataFrame):
+    """与结算前的记录 pre 比较，返回 (本次新结算, 全部已结算)"""
+    done = S.load_picks(PICKS3).dropna(subset=["ret"]).sort_values("date")
+    na = {(d, c) for d, c in zip(pre.loc[pre["ret"].isna(), "date"], pre.loc[pre["ret"].isna(), "code"])}
+    return done[[(d, c) in na for d, c in zip(done["date"], done["code"])]], done
+
+
+def patch_page():
+    """只替换页面里的模型效用与结算记录，其余保留上一次收盘的内容"""
+    with open(PAGE3, encoding="utf-8") as f:
+        page = f.read()
+    i = page.index("<script>var D=") + len("<script>var D=")
+    data, end = json.JSONDecoder().raw_decode(page, i)
+    data["on"], data["mhist"] = monitor_data({x[0] for x in data.get("hot") or []})
+    page = page[:i] + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + page[end:]
+    for tag, frag in (("mon", monitor_html(data["on"])), ("rec", record_html(PICKS3))):
+        page, n = re.subn(f"<!--{tag}-->.*?<!--/{tag}-->", lambda _: f"<!--{tag}-->{frag}<!--/{tag}-->", page, flags=re.S)
+        if not n:
+            print(f"页面缺少 {tag} 标记，本次不更新该部分")
+    with open(PAGE3, "w", encoding="utf-8") as f:
+        f.write(page)
+
+
+def settle_open(date: str, today: pd.DataFrame, no_notify: bool):
+    """开盘后：结算昨夜入选与模型效用打分"""
+    pre = S.load_picks(PICKS3)
+    if len(pre[pre["next_open"].isna() & (pre["date"] < date)]):
+        S.settle_and_record(today.assign(mpick=False), date, today, "mpick", PICKS3)
+    monitor.guarded(lambda: monitor.settle(S, STATE3, date, today), 300)
+    patch_page()
+    st, done = newly_settled(pre)
+    print(f"开盘结算 {len(st)} 笔")
+    if len(st) and not no_notify:
+        on, _ = monitor_data(set())
+        lines = settlement_lines(st, done)
+        if on:
+            lines.append(f"模型效用：{on['v']}（至 {on['d'][5:]}）")
+        title = f"转债V3结算 {date[5:]}：昨夜净均 {(st['ret'] - S.COST).mean() * 100:+.2f}%"
+        S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
+    run_watch(date, no_notify)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["auto", "signal", "close"], default="auto")
+    ap.add_argument("--mode", choices=["auto", "settle", "signal", "close"], default="auto")
     ap.add_argument("--no-notify", action="store_true")
     ap.add_argument("--force", action="store_true", help="行情日期不是今天也照常生成（本地重建页面用）")
     a = ap.parse_args()
     os.makedirs(STATE3, exist_ok=True)
     sync_repo()
     now = dt.datetime.now(S.TZ)
-    mode = a.mode if a.mode != "auto" else ("signal" if now.time() < dt.time(15, 0) else "close")
+    # 按时刻分工：开盘后结算，14:00 起选债，15:00 起收盘记录
+    mode = a.mode if a.mode != "auto" else (
+        "settle" if now.time() < dt.time(14, 0) else "signal" if now.time() < dt.time(15, 0) else "close")
     today = S.snapshot()
     qtime = today["qtime"].max()
     date = f"{qtime[:4]}-{qtime[4:6]}-{qtime[6:8]}"
@@ -967,6 +1034,9 @@ def main() -> int:
     if (date != now.strftime("%Y-%m-%d") or now.time() < dt.time(9, 25)) and not a.force:
         print(f"行情日期 {date}，当前 {now:%Y-%m-%d %H:%M}（非交易日或开盘前），跳过信号")
         after_close(now, date, a.no_notify)  # 非交易日也刷新公告、盯梢
+        return 0
+    if mode == "settle":
+        settle_open(date, today, a.no_notify)
         return 0
     if mode == "close" and not a.force and S.closed_today(date):
         print(f"{date} 收盘记录已写过，只刷新公告（避免盘后数据改写当天入选）")
@@ -1025,23 +1095,10 @@ def main() -> int:
         if mode == "close" and last.get("date") == date and last.get("closed"):
             print("收盘汇总已推送过，不重复推送")
         elif mode == "close":
-            done = S.load_picks(PICKS3).dropna(subset=["ret"]).sort_values("date")
-            if pre is not None and len(pre):
-                na = {(d, c) for d, c in zip(pre.loc[pre["ret"].isna(), "date"], pre.loc[pre["ret"].isna(), "code"])}
-                st = done[[(d, c) in na for d, c in zip(done["date"], done["code"])]]
-            else:
-                st = done.iloc[0:0]
-            lines = ["【昨夜结算】"]
-            if len(st):
-                lines += [f"{r['name']} {r['close']:.2f}→{r['next_open']:.2f} {S.pct(r['ret'])}" for _, r in st.iterrows()]
-                lines.append(f"昨夜净均 {(st['ret'] - S.COST).mean() * 100:+.2f}%（已扣4bp）")
-            else:
-                lines.append("昨夜无持仓")
+            # 结算在开盘后任务里做；只有它漏跑、本次兜底结算到了才带上结算段
+            st, done = newly_settled(pre)
+            lines = settlement_lines(st, done) if len(st) else []
             lines.append("【今日收盘买入】" + ("、".join(f"{r['name']} {r['price']:.2f}" for _, r in mpicks.iterrows()) + "（明早开盘卖）" if len(mpicks) else "无"))
-            if len(done):
-                net = done["ret"] - S.COST
-                cum = (1 + net.groupby(done["date"]).mean()).prod() - 1
-                lines.append(f"累计 {len(done)} 笔 胜率 {(net > 0).mean():.0%} 单笔 {net.mean() * 100:+.2f}% 等权 {cum:+.1%}")
             title = f"转债V3收盘 {date[5:]}：今买{'、'.join(mpicks['name']) or '无'}"
             S.notify(title, "\n".join(lines), "<br>".join(lines) + f"<br><a href='{PAGE_URL3}'>打开V3页面</a>")
             with open(NOTIFIED3, "w", encoding="utf-8") as f:
