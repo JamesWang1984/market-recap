@@ -13,6 +13,7 @@
 """
 import argparse
 import datetime as dt
+import functools
 import html
 import json
 import os
@@ -199,6 +200,7 @@ def dl_flag(r) -> "str | None":
     return None
 
 
+@functools.lru_cache(maxsize=None)  # 单次运行内数据不变，图表/因子/监控共用
 def premium_hist(code: str) -> dict:
     p = {"sty": "ALL", "token": "894050c76af8597a853f5b408b759f5d", "st": "date", "sr": "-1", "source": "WEB",
          "type": "RPTA_WEB_KZZ_LS", "filter": f'(zcode="{code}")', "p": "1", "ps": "120"}

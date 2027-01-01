@@ -74,7 +74,7 @@ def _streak_pos(x: pd.Series) -> int:
     return n
 
 
-def features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, kl: dict, date: str, bad: set) -> pd.DataFrame:
+def features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, kl: dict, date: str, bad: set, n: int = 20) -> pd.DataFrame:
     """t: 剔除风险后按成交额排名的候选（含 rank、prem_ma5、top_days）；a: 全市场快照；h: 今日之前的历史快照"""
     days = sorted(h["date"].unique())
     hr = h[~h["code"].isin(bad)].copy()
@@ -98,7 +98,7 @@ def features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, kl: dict, date: 
         t10_amt_x=t10["amount"].sum() / t10_hist.tail(20).mean() if len(t10_hist) >= 10 else np.nan,
         gap_days=next_gap_days(date), weekday=pd.Timestamp(date).weekday())
     rows = []
-    for idx, r in t.head(20).iterrows():
+    for idx, r in t.head(n).iterrows():
         c = r["code"]
         f = dict(common)
         f["gap"], f["r_cb"], f["r_stk"] = r["gap"], r["r_cb"], r["r_stk"]

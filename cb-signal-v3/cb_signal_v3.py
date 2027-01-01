@@ -24,6 +24,7 @@ sys.path.insert(0, LEGACY)
 sys.path.insert(0, HERE)
 import cb_signal as S  # noqa: E402  原脚本（零修改复用）
 import cb_model as CM  # noqa: E402  原模型模块（路径打补丁指向 V3 模型）
+import monitor  # noqa: E402  模型效用每日检验
 
 STATE3 = os.path.join(HERE, "state")
 MODEL3 = os.path.join(HERE, "model")
@@ -93,11 +94,11 @@ CM._BOOSTER, CM._META = None, None  # 强制按新 MODEL_DIR 加载
 
 
 # ---------------------------------------------------------------- V3 因子
-def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, bad: set) -> pd.DataFrame:
+def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, bad: set, n: int) -> pd.DataFrame:
     """在 cb_model.features 之外补充新因子。"""
-    F = CM.features(t, a, h, S.KL, date, bad)
+    F = CM.features(t, a, h, S.KL, date, bad, n)
     rows = {}
-    for idx, r in t.head(2 * S.TOP).iterrows():
+    for idx, r in t.head(n).iterrows():
         f = {}
         c = r["code"]
         b, s = S.KL.get(c, (None, None))
@@ -172,13 +173,26 @@ def v3_features(t: pd.DataFrame, a: pd.DataFrame, h: pd.DataFrame, date: str, ba
     return pd.concat([F, E], axis=1)
 
 
-def score_v3(t, a, h, date, bad):
+def score_v3(t, a, h, date, bad, n=2 * S.TOP):
     booster, meta = CM.load_model()
-    F = v3_features(t, a, h, date, bad)
+    F = v3_features(t, a, h, date, bad, n)
     if len(F) == 0:
         return pd.Series(dtype=float), F
     X = F.reindex(columns=meta["features"]).astype(float)
     return pd.Series(booster.predict(X), index=F.index), F
+
+
+def monitor_close(t: pd.DataFrame, today: pd.DataFrame, h: pd.DataFrame, date: str):
+    """收盘时给监控池（成交额前 50）打分落盘，并结算之前的打分。不影响当日选债。"""
+    p = t.head(monitor.POOL_N)
+    monitor.fill_kl(S, p)
+    ms, _ = score_v3(t, today, h, date, set(t.attrs["excluded"]["code"]), n=monitor.POOL_N)
+    nth = np.busday_count(p["list_date"].values.astype("datetime64[D]"), np.datetime64(date))
+    p = p[~p["limit_up"] & ~p["young"] & (p["amount"] >= 1e7) & (nth >= 5)]
+    scored = pd.DataFrame(dict(date=date, code=p["code"], name=p["name"], bsym=p["bsym"], rk=p["rank"].astype(int),
+                               close=p["price"], score=ms.reindex(p.index).round(6), cand=p["cand"]))
+    scored.attrs = {}
+    monitor.run(S, STATE3, date, today, scored)
 
 
 # ---------------------------------------------------------------- 页面（复用原 CSS/CHART_JS，V3 版交互）
@@ -308,24 +322,26 @@ function drawModel(){
   var MHM={};(D.mhist||[]).forEach(function(x){MHM[x[0]]=x;});
   var mh=function(k){return D.hot.map(function(x){var v=(MHM[x[0]]||[])[k];return v==null?null:v;});};
   var HN=D.hot.length,H0=_cut();
-  var te=D.on&&D.on.te?D.on.te.slice(2):null;
-  var ml=te?{symbol:'none',silent:true,lineStyle:{type:'dashed',color:'#b0b5bd'},
-    data:[{xAxis:te,label:{formatter:'训练截止',fontSize:10,color:'#8a8f99'}}]}:undefined;
+  var X=_X(),th=(D.on&&D.on.th)||{};
+  var te=D.mtrain&&D.mtrain!=='-'?D.mtrain.slice(2):null;
+  var hl=function(y,c){return {yAxis:y,lineStyle:{color:c},label:{show:false}};};
+  var ml=function(warn,bad){
+    var d=[];if(te&&X.indexOf(te)>=0)d.push({xAxis:te,lineStyle:{color:'#b0b5bd'},label:{formatter:'线上模型',fontSize:10,color:'#8a8f99'}});
+    if(warn!=null)d.push(hl(warn,'#d9a13b'));if(bad!=null)d.push(hl(bad,'#e53935'));
+    return {symbol:'none',silent:true,lineStyle:{type:'dashed'},data:d};};
+  var ln=function(name,i,k,color,dash,mark){
+    var s={name:name,type:'line',xAxisIndex:i,yAxisIndex:i,showSymbol:false,connectNulls:true,
+      lineStyle:{width:dash?1:1.3,color:color,type:dash?'dashed':'solid'},itemStyle:{color:color},data:mh(k)};
+    if(mark)s.markLine=mark;return s;};
   MCH.setOption({grid:[{left:44,right:16,top:18,height:'36%'},{left:44,right:16,top:'62%',height:'28%'}],
+    tooltip:{trigger:'axis',textStyle:{fontSize:11}},
     dataZoom:[{type:'inside',startValue:H0,endValue:HN-1,xAxisIndex:[0,1]}],
-    xAxis:[{type:'category',data:_X(),gridIndex:0,axisLabel:{show:false}},
-           {type:'category',data:_X(),gridIndex:1,axisLabel:{fontSize:10}}],
+    xAxis:[{type:'category',data:X,gridIndex:0,axisLabel:{show:false}},
+           {type:'category',data:X,gridIndex:1,axisLabel:{fontSize:10}}],
     yAxis:[{type:'value',gridIndex:0,scale:true,axisLabel:{fontSize:10,formatter:function(v){return v.toFixed(2);}}},
            {type:'value',gridIndex:1,scale:true,axisLabel:{fontSize:10}}],
-    series:[
-      {name:'IC 60d',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:false,connectNulls:true,
-       lineStyle:{width:1.3,color:'#7b1fa2'},itemStyle:{color:'#7b1fa2'},data:mh(1),markLine:ml},
-      {name:'IC 10d',type:'line',xAxisIndex:0,yAxisIndex:0,showSymbol:false,connectNulls:true,
-       lineStyle:{width:1,color:'#b07cd0',type:'dashed'},itemStyle:{color:'#b07cd0'},data:mh(3)},
-      {name:'top3 60d',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:false,connectNulls:true,
-       lineStyle:{width:1.3,color:'#00897b'},itemStyle:{color:'#00897b'},data:mh(2),markLine:ml},
-      {name:'top3 10d',type:'line',xAxisIndex:1,yAxisIndex:1,showSymbol:false,connectNulls:true,
-       lineStyle:{width:1,color:'#5bb8ab',type:'dashed'},itemStyle:{color:'#5bb8ab'},data:mh(4)}]});
+    series:[ln('IC 60日',0,1,'#7b1fa2',false,ml(th.ic10,th.ic2)),ln('IC 20日',0,3,'#b07cd0',true),
+            ln('超额 60日',1,2,'#00897b',false,ml(th.ex10,th.ex2)),ln('超额 20日',1,4,'#5bb8ab',true)]});
   MCH.resize();
 }
 function draw(qdate,label){
@@ -561,32 +577,15 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
     hot = hot or {}
     data["hot"] = hot.get("hist") or []
     data["bhot"] = hot.get("bhist") or []
-    # ---- 线上模型效用（同一模型双窗：60d/10d 滚动 + 历史序列）
-    data["on"] = {}
-    on_csv = os.path.join(STATE3, "online_10d.csv")
-    if os.path.exists(on_csv):
-        try:
-            on = pd.read_csv(on_csv).iloc[-1]
-            data["on"] = dict(d=str(on["date"]), te=str(on["train_end"]),
-                              icq=None if pd.isna(on["icq"]) else float(on["icq"]),
-                              t3q=None if pd.isna(on["top3_q"]) else float(on["top3_q"]),
-                              oq=int(on["oos_q"]), nq=int(on["n_q"]), vq=str(on["vq"]),
-                              ic10=float(on["ic10"]), t310=float(on["top3_10"]),
-                              oos=int(on["oos_n"]), n=int(on["n_win"]), v10=str(on["v10"]))
-        except Exception:
-            pass
-    data["mhist"] = []
-    mh_csv = os.path.join(STATE3, "online_hist.csv")
-    if os.path.exists(mh_csv):
-        try:
-            hs = pd.read_csv(mh_csv).dropna(subset=["ic60"])
-            hot_dates = {x[0] for x in (hot.get("hist") or [])}
-            if hot_dates:
-                hs = hs[hs["date"].isin(hot_dates)]
-            data["mhist"] = [[r["date"], float(r["ic60"]), float(r["t360"]), float(r["ic10"]), float(r["t310"])]
-                             for _, r in hs.iterrows()]
-        except Exception:
-            pass
+    # ---- 线上模型效用（monitor.py：滚动样本外基线 + 实盘记录）
+    try:
+        on = monitor.report(STATE3)
+    except Exception as e:
+        print("模型效用读数失败：", e)
+        on = {}
+    hot_dates = {x[0] for x in (hot.get("hist") or [])}
+    data["mhist"] = [x for x in on.pop("hist", []) if not hot_dates or x[0] in hot_dates]
+    data["on"] = on
     data["hotth"] = list(HOT_TH)
     gauge = ""
     if hot.get("hot10_x") is not None:
@@ -614,24 +613,17 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
         on_ = data["on"]
         on_html = ""
         if on_:
-            # 状态灯仅异常时亮：警告=黄灯 / 失效=红灯，紧贴数值右侧；有效/样本内不渲染
-            def _lamp(v):
-                if v == "警告":
-                    tip, emo = "警告：60d IC&lt;0.05 或 10d IC&lt;0.02", "🟡"
-                elif v == "失效":
-                    tip, emo = "失效：价差&lt;10bp 或 top3&lt;15bp", "🔴"
-                else:
-                    return ""
-                return ("<span class='mlamp' title='%s'><i>%s</i></span>" % (tip, emo))
-            _lab = f"color:{L}"
-            on_html = ("<span style='flex-basis:100%;height:0'></span>"
-                       "<span class='mrows'>"
-                       f"<span class='chip mrow' title='读数至 {on_['d']}；模型训练截止 {on_['te']}；括号内为窗口内样本外天数'>"
-                       f"<span class='mlab' style='{_lab}'>60d（{on_['oq']}）：</span>"
-                       f"<span class='mval'>IC {on_['icq']:.2f} · top3 {on_['t3q']:.0f}bp</span>{_lamp(on_['vq'])}</span>"
-                       f"<span class='chip mrow' title='读数至 {on_['d']}；括号内为窗口内样本外天数'>"
-                       f"<span class='mlab' style='{_lab}'>10d（{on_['oos']}）：</span>"
-                       f"<span class='mval'>IC {on_['ic10']:.2f} · top3 {on_['t310']:.0f}bp</span>{_lamp(on_['v10'])}</span></span>")
+            emo = {"正常": "🟢", "警告": "🟡", "失效": "🔴"}[on_["v"]]
+            fmt = lambda v, f: "-" if v is None else format(v, f)
+            tip = f"样本外读数至 {on_['d']}；实盘记录 {on_['nlive']} 天；超额=模型前3−全池均值"
+            _row = lambda lab, val: (f"<span class='chip mrow' title='{tip}'><span class='mlab' style='color:{L}'>{lab}</span>"
+                                     f"<span class='mval'>{val}</span></span>")
+            on_html = ("<span style='flex-basis:100%;height:0'></span><span class='mrows'>"
+                       + _row("模型：", f"{emo} {on_['v']}（至 {on_['d'][5:]}）")
+                       + _row("60日：", f"IC {fmt(on_['ic60'], '.3f')} · 超额 {fmt(on_['ex60'], '+.0f')}bp")
+                       + _row("20日：", f"IC {fmt(on_['ic20'], '.3f')} · 超额 {fmt(on_['ex20'], '+.0f')}bp")
+                       + _row("仓位：", f"D2较等权 {fmt(on_['d2'], '+.0f')}bp（60日）")
+                       + "</span>")
         gauge = (f"<div class='box' id='gauge' onclick='toggleHot()' style='margin-top:-6px;padding:10px 12px;"
                  f"display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer'>"
                  f"<span class='chip'><span style='color:{L}'>热度：</span><span style='color:{vc}'>{hot['hot10_x']:.2f} {HOT_ICO[st_]}{st_}</span></span>"
@@ -648,10 +640,8 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"html{{-webkit-text-size-adjust:100%;text-size-adjust:100%}}"
                  f".mrows{{flex-basis:100%;display:flex;flex-direction:column;gap:4px;min-width:0}}"
                  f".mrow{{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;min-width:0}}"
-                 f".mlab{{display:inline-block;width:6.2em;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}}"
+                 f".mlab{{display:inline-block;width:4em;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}}"
                  f".mval{{font-variant-numeric:tabular-nums;white-space:nowrap}}"
-                 f".mlamp{{display:inline-flex;align-items:center;flex:none;line-height:1;margin-left:2px}}"
-                 f".mlamp i{{font-style:normal;font-size:11px;zoom:.55}}"
                  f"@media(max-width:360px){{.mrow{{gap:4px}}}}</style>"
                  f"<div id='hotwrap' style='display:none;background:#fff;border-radius:12px;margin-top:6px;"
                  f"box-shadow:0 1px 4px rgba(0,0,0,.06);padding:8px 4px 0'>"
@@ -672,15 +662,13 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
                  f"background:linear-gradient(90deg,rgba(27,158,62,.35),rgba(200,162,0,.35),rgba(229,57,53,.35))'></span>&nbsp;"
                  f"背景绿→黄→红＝热度冷暖带（冷 / 温 / 热）。</div></div>"
                  f"<div id='mnote' style='display:none'>"
-                 f"<div>上栏 IC、下栏 top3（bp），两栏共用时间轴；拖拽 / 滚轮可缩放区间。</div>"
+                 f"<div>上栏 IC、下栏超额收益（bp），两栏共用时间轴；拖拽 / 滚轮可缩放区间。全部为样本外。</div>"
                  f"<div><span style='display:inline-block;width:18px;border-top:2px solid #7b1fa2;vertical-align:middle'></span>&nbsp;"
-                 f"<b style='color:#7b1fa2'>IC（上栏）</b>＝当日全池排序力；"
+                 f"<b style='color:#7b1fa2'>IC（上栏）</b>＝打分池内分数与次日开盘净收益的排序相关；"
                  f"<span style='display:inline-block;width:18px;border-top:2px solid #00897b;vertical-align:middle;margin-left:10px'></span>&nbsp;"
-                 f"<b style='color:#00897b'>top3（下栏）</b>＝头部三名日均净收益。</div>"
-                 f"<div><span style='display:inline-block;width:18px;border-top:2px solid #9aa0a8;vertical-align:middle'></span>&nbsp;"
-                 f"实线＝60d 滚动窗口，虚线＝10d 窗口（同色深浅区分）。</div>"
-                 f"<div><span style='display:inline-block;width:18px;border-top:1px dashed #9aa0a8;vertical-align:middle'></span>&nbsp;"
-                 f"灰色竖虚线＝训练截止日：左侧为样本内（读数虚高），右侧为样本外。</div>"
+                 f"<b style='color:#00897b'>超额（下栏）</b>＝模型前3名均值 − 全池均值。</div>"
+                 f"<div>实线＝60 日均值（判定用），虚线＝20 日均值。横虚线：黄＝警告线、红＝失效线（仅对实线）。</div>"
+                 f"<div>灰色竖虚线：左侧＝同配置按季滚动回测，右侧＝线上模型（12-31 起为每日实盘打分记录）。</div>"
                  f"</div></div></div>")
     s3v = hot.get("s3")
     hotdoc = ("<details><summary>热度仪表说明</summary><div class='in'>"
@@ -690,14 +678,13 @@ def render_v3(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = 
               "<b>明日概率</b> = 马尔可夫转移矩阵（2022-26 估计）：冷/温/热自持率 65%/43%/70%，给出明日三态概率。<br>"
               "<b>广度</b> = 成交额≥5亿只数 / 挂牌总数（对比 250 日中位：≤0.9 冷、0.9~1.1 温、≥1.1 热）：慢变量（月级漂移）；热态后 5 日策略累计 +149bp vs 冷态 +62bp，"
               "也是 S3 备份仓位的输入。<br>"
-              "<b>模型60d/10d</b> = 当前线上模型（训练更新日见悬浮提示）的有效性读数，IC=当日全池排序力、top3=头部日均净收益（bp）。"
-              "窗口为最近 60 / 10 个结算日滚动，混合样本外/样本内；括号内数字 = 窗口内样本外天数，"
-              "如「10d（4）」表示近 10 个结算日中有 4 日在训练截止之后；样本内读数会虚高，需自行折价。"
-              "行尾状态灯仅异常时亮起：<span style='display:inline-block;font-size:10px;zoom:.5'>🔴</span> 失效（价差&lt;10bp 或 top3&lt;15bp）、"
-              "<span style='display:inline-block;font-size:10px;zoom:.5'>🟡</span> 警告（60d IC&lt;0.05、10d IC&lt;0.02）；有效或刚重训后的样本内窗口不亮灯。"
-              "历史曲线分两页：市场热度（热度+广度）、模型效用（IC/top3），按钮切换。模型页上栏=IC（紫，60d实线/10d虚线）、下栏=top3（青，同款），"
-              "竖虚线=训练截止（左样本内、右样本外）。"
-              "由本地 decay_monitor --daily 每日更新，滞后一个结算日，识别模型衰减。<br>"
+              "<b>模型效用</b>（每个交易日收盘后自动检验，全部样本外）：打分池 = 成交额前 50（剔除强赎风险、涨停、次新），"
+              "按次日开盘结算、扣 4bp。IC = 池内排序相关；超额 = 模型前3名均值 − 全池均值（剔除大盘涨跌）；"
+              "仓位 = 候选按 D2 系数加权的收益 − 等权收益（模型实际主要靠这一项起作用）。"
+              "<span style='display:inline-block;font-size:10px;zoom:.5'>🔴</span> 失效：60 日 IC 或超额低于滚动回测的 2% 分位；"
+              "<span style='display:inline-block;font-size:10px;zoom:.5'>🟡</span> 警告：60 日任一项低于 10% 分位，或 20 日两项都低于 10% 分位；"
+              "否则<span style='display:inline-block;font-size:10px;zoom:.5'>🟢</span>正常。回测检验：有效模型约 4% 的时间误报失效，"
+              "随机打分约 92% 判失效。历史曲线分两页：市场热度（热度+广度）、模型效用（IC/超额），按钮切换。<br>"
               "<b>季节</b> = 月份历史强度（2月最热 1.22、8-9月最冷 0.91，约 4 年证据，仅作先验）。<br>"
               "点击仪表条可展开/收起历史强度曲线。仪表用于校准预期，不作交易信号（冷态策略仍赚约 17bp/日）。</div></details>")
     posdoc = ("<details><summary>仓位与卖出规则</summary><div class='in'>"
@@ -927,6 +914,8 @@ def main() -> int:
     pre = S.load_picks(PICKS3) if mode == "close" else None
     if mode == "close":
         S.settle_and_record(t, date, today, "mpick", PICKS3)
+        h = S.load_hist()
+        monitor.guarded(lambda: monitor_close(t, today, h[h["date"] < date], date), 300)
         S.save_history(today, date)
         CM.save_market(date, today["r_cb"].median())
     render_v3(t, date, qtime, mode, charts, hot=update_hotness(today, date))
