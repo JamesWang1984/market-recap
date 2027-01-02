@@ -886,6 +886,7 @@ def render(t: pd.DataFrame, date: str, qtime: str, mode: str, charts: dict = Non
 <b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
 <b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
 <script>var D={json.dumps(data, ensure_ascii=False, separators=(",", ":"))};{APP_JS}{CHART_JS}</script>
+<script src="sync.js" data-key="cbTrades"></script>
 </body></html>"""
     with open(PAGE, "w", encoding="utf-8") as f:
         f.write(page)

@@ -853,6 +853,7 @@ setInterval(function(){
 <b>K 线</b>：转债在上、正股在下，红空心涨、绿实心跌<br>
 <b>成交额/换手</b>：成交额 ≈ 成交量 × 收盘价；换手率按当前剩余规模 / 流通股本推算</div></details></div>
 <script>var D={json.dumps(data, ensure_ascii=False, separators=(",", ":"))};{APP_JS_V3}{S.CHART_JS}</script>
+<script src="../cb-signal/sync.js" data-key="cb3Trades"></script>
 <script>{flip_js}</script>
 </body></html>"""
     with open(PAGE3, "w", encoding="utf-8") as f:
